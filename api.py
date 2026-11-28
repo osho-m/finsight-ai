@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import uuid
 from datetime import date
@@ -13,6 +14,7 @@ from finsight.schemas import AnalysisRequest, AnalysisResponse, CompanyListRespo
 from finsight.store import UnknownTickerError, list_companies
 
 log = logging.getLogger("finsight.api")
+REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 app = FastAPI(
     title="FinSight AI API",
@@ -26,7 +28,10 @@ protected = [Depends(security.require_api_key)]
 @app.middleware("http")
 async def observe(request: Request, call_next):
     """Request ID, access log line and Prometheus metrics for every request."""
-    request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+    # A client-supplied ID is echoed only when it is short and plain, so it cannot
+    # forge extra log lines or bloat headers; anything else gets a fresh ID.
+    given = request.headers.get("X-Request-ID", "")
+    request_id = given if REQUEST_ID.fullmatch(given) else uuid.uuid4().hex
     started = time.perf_counter()
     status = 500
     try:

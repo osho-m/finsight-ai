@@ -81,3 +81,18 @@ def test_request_id_is_echoed_or_generated():
 def test_key_id_does_not_leak_the_key():
     label = security.key_id("super-secret")
     assert "secret" not in label and len(label) == 8
+
+
+@pytest.mark.parametrize("given", ["a" * 65, "has space", "id;status=200"])
+def test_unsafe_request_id_is_replaced(given):
+    returned = client.get("/", headers={"X-Request-ID": given}).headers["X-Request-ID"]
+    assert returned != given and len(returned) == 32
+
+
+def test_limiter_prunes_idle_clients(monkeypatch):
+    limiter = security.RateLimiter()
+    monkeypatch.setattr(security.RateLimiter, "MAX_CLIENTS", 3)
+    for name in ("a", "b", "c"):
+        limiter.allow(name, 60, now=0.0)
+    limiter.allow("d", 60, now=61.0)
+    assert set(limiter._buckets) == {"d"}

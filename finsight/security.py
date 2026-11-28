@@ -37,6 +37,8 @@ def key_id(key: str) -> str:
 class RateLimiter:
     """Token bucket per client: ``limit`` requests per minute, refilled continuously."""
 
+    MAX_CLIENTS = 10_000
+
     def __init__(self) -> None:
         self._buckets: dict[str, tuple[float, float]] = {}
         self._lock = threading.Lock()
@@ -48,6 +50,8 @@ class RateLimiter:
         now = time.monotonic() if now is None else now
         rate = limit / 60.0
         with self._lock:
+            if len(self._buckets) >= self.MAX_CLIENTS and client not in self._buckets:
+                self._prune(now)
             tokens, last = self._buckets.get(client, (float(limit), now))
             tokens = min(float(limit), tokens + (now - last) * rate)
             if tokens >= 1:
@@ -55,6 +59,13 @@ class RateLimiter:
                 return True, 0.0
             self._buckets[client] = (tokens, now)
             return False, (1 - tokens) / rate
+
+    def _prune(self, now: float) -> None:
+        """Forget clients idle for a full minute: their buckets have refilled, so
+        dropping them changes nothing, and memory stays bounded under many IPs."""
+        idle = [client for client, (_, last) in self._buckets.items() if now - last >= 60]
+        for client in idle:
+            del self._buckets[client]
 
     def reset(self) -> None:
         with self._lock:
