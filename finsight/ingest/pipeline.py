@@ -85,6 +85,10 @@ def _ingest_prices(engine: Engine, ticker: str) -> int:
     transaction. If either fetch fails, the exception reaches _step as an ingest
     error and the previous consistent data stays."""
     prices = market.fetch_prices(ticker)
+    if not prices:
+        # A download of only missing closes normalizes to nothing; replacing with
+        # that would wipe the stored history.
+        raise RuntimeError(f"no usable closes for {ticker}; stored prices kept")
     actions = market.fetch_actions(ticker)
     with engine.begin() as conn:
         count = db.replace_ticker_rows(conn, db.prices_daily, {ticker}, prices)

@@ -36,12 +36,15 @@ def _float(value) -> float | None:
     return None if value is None or pd.isna(value) else float(value)
 
 
-def fetch_prices(ticker: str, years: int = 2) -> list[dict]:
+def fetch_prices(ticker: str, period: str = "max") -> list[dict]:
+    """Full daily history by default. Ingest replaces a ticker's prices wholesale so
+    every stored close shares one split basis, so the download must cover all the
+    history that past as_of reads need."""
     import yfinance as yf
 
     frame = yf.download(
         ticker,
-        period=f"{years}y",
+        period=period,
         auto_adjust=False,
         progress=False,
         multi_level_index=False,

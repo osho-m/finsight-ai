@@ -82,6 +82,15 @@ def test_actions_failure_keeps_previous_prices(database, monkeypatch):
     assert frame["close"].tolist() == [100.0] * 6
 
 
+def test_empty_price_download_keeps_previous_prices(database, monkeypatch):
+    _seed(database, "PIT7", [100.0] * 6)
+    monkeypatch.setattr(market, "fetch_prices", lambda ticker: [])
+    monkeypatch.setattr(market, "fetch_actions", lambda ticker: [])
+    with pytest.raises(RuntimeError, match="no usable closes"):
+        pipeline._ingest_prices(database, "PIT7")
+    assert store.get_prices("PIT7", as_of=DATES[-1])["close"].tolist() == [100.0] * 6
+
+
 def test_refresh_replaces_old_split_basis(database, monkeypatch):
     # Rows from an earlier download, before a later 2:1 split, are on the old basis.
     _seed(database, "PIT6", [100.0] * 6)
