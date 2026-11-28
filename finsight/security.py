@@ -80,7 +80,7 @@ def require_api_key(request: Request, api_key: str | None = Security(api_key_hea
     Returns the client label used for rate limiting and metrics."""
     keys = configured_keys()
     if keys:
-        if not api_key or not any(hmac.compare_digest(api_key, key) for key in keys):
+        if not api_key or not any(hmac.compare_digest(api_key.encode(), key.encode()) for key in keys):
             raise HTTPException(
                 status_code=401, detail="Missing or invalid API key", headers={"WWW-Authenticate": "ApiKey"}
             )

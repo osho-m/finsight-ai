@@ -20,7 +20,17 @@ CONFIDENCE = Histogram(
 )
 
 
+KNOWN_METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+
+
+def method_label(method: str) -> str:
+    """Clients can send any method token; folding the rest into OTHER keeps the
+    number of label combinations, and so memory and scrape size, bounded."""
+    return method if method in KNOWN_METHODS else "OTHER"
+
+
 def observe_request(method: str, route: str, status: int, seconds: float) -> None:
+    method = method_label(method)
     REQUESTS.labels(method, route, str(status)).inc()
     LATENCY.labels(method, route).observe(seconds)
 

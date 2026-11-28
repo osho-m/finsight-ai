@@ -227,13 +227,24 @@ with tab_backtest:
                 "Mean excess return": st.column_config.NumberColumn(format="%+.2f%%"),
             },
         )
-        st.markdown(
-            f"BUY calls beat SELL calls by **{report['buy_minus_sell_excess_pct']:+.2f}%** on average, and the mean "
-            f"rank correlation between score and excess return is **{report['mean_rank_ic']:.3f}**. On held-out dates "
-            f"from {evaluation['test']['from']}, calibrated confidence scores a Brier of "
-            f"**{evaluation['brier_calibrated']:.3f}** against **{evaluation['brier_heuristic']:.3f}** for the old "
-            "heuristic (lower is better)."
+        # A short or narrow backtest can lack BUY or SELL calls, peers for a rank
+        # correlation, or enough dates for a held-out split; show n/a, never crash.
+        spread, rank_ic = report.get("buy_minus_sell_excess_pct"), report.get("mean_rank_ic")
+        spread_text = "n/a" if spread is None else f"{spread:+.2f}%"
+        rank_ic_text = "n/a" if rank_ic is None else f"{rank_ic:.3f}"
+        summary = (
+            f"BUY calls beat SELL calls by **{spread_text}** on average, and the mean rank correlation between "
+            f"score and excess return is **{rank_ic_text}**."
         )
+        if "test" in evaluation and evaluation.get("brier_calibrated") is not None:
+            summary += (
+                f" On held-out dates from {evaluation['test']['from']}, calibrated confidence scores a Brier of "
+                f"**{evaluation['brier_calibrated']:.3f}** against **{evaluation['brier_heuristic']:.3f}** for the "
+                "old heuristic (lower is better)."
+            )
+        else:
+            summary += f" No held-out check: {evaluation.get('note', 'not enough dates')}."
+        st.markdown(summary)
         reliability = evaluation.get("reliability_calibrated", [])
         if reliability:
             values = [

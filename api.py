@@ -5,6 +5,7 @@ import uuid
 from datetime import date
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 
 from finsight import calibration, db, metrics, security, store
@@ -14,6 +15,14 @@ from finsight.schemas import AnalysisRequest, AnalysisResponse, CompanyListRespo
 from finsight.store import UnknownTickerError, list_companies
 
 log = logging.getLogger("finsight.api")
+# Uvicorn configures only its own loggers, so without this the access lines
+# below would be dropped under every launch command (Procfile, compose, Render).
+if not log.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    log.addHandler(_handler)
+    log.setLevel(logging.INFO)
+    log.propagate = False
 REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 app = FastAPI(
@@ -33,25 +42,27 @@ async def observe(request: Request, call_next):
     given = request.headers.get("X-Request-ID", "")
     request_id = given if REQUEST_ID.fullmatch(given) else uuid.uuid4().hex
     started = time.perf_counter()
-    status = 500
     try:
         response = await call_next(request)
-        status = response.status_code
-    finally:
-        elapsed = time.perf_counter() - started
-        route = request.scope.get("route")
-        # Unmatched paths share one label so random URLs cannot grow the metric.
-        template = route.path if route is not None else "unmatched"
-        metrics.observe_request(request.method, template, status, elapsed)
-        log.info(
-            "request_id=%s method=%s route=%s status=%s ms=%.1f client=%s",
-            request_id,
-            request.method,
-            template,
-            status,
-            elapsed * 1000,
-            getattr(request.state, "client", "-"),
-        )
+    except Exception:
+        # Answer here rather than letting Starlette build the 500, so the failed
+        # request still carries an ID that matches the logged traceback.
+        log.exception("request_id=%s unhandled error", request_id)
+        response = JSONResponse({"detail": "Internal server error"}, status_code=500)
+    elapsed = time.perf_counter() - started
+    route = request.scope.get("route")
+    # Unmatched paths share one label so random URLs cannot grow the metric.
+    template = route.path if route is not None else "unmatched"
+    metrics.observe_request(request.method, template, response.status_code, elapsed)
+    log.info(
+        "request_id=%s method=%s route=%s status=%s ms=%.1f client=%s",
+        request_id,
+        metrics.method_label(request.method),
+        template,
+        response.status_code,
+        elapsed * 1000,
+        getattr(request.state, "client", "-"),
+    )
     response.headers["X-Request-ID"] = request_id
     return response
 

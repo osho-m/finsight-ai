@@ -59,7 +59,7 @@ def settings() -> LLMSettings:
     return LLMSettings(
         base_url=os.getenv("FINSIGHT_LLM_BASE_URL") or None,
         api_key=os.getenv("FINSIGHT_LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or None,
-        model=os.getenv("FINSIGHT_LLM_MODEL", "gpt-4o-mini"),
+        model=os.getenv("FINSIGHT_LLM_MODEL") or "gpt-4o-mini",
         timeout_s=float(os.getenv("FINSIGHT_LLM_TIMEOUT_S", "20")),
     )
 

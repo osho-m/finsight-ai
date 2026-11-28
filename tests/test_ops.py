@@ -1,8 +1,11 @@
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
+import api
 from api import app
-from finsight import security
+from finsight import metrics, security
 
 client = TestClient(app)
 BODY = {"ticker": "TEST", "question": "What are the risks?", "as_of": "2025-06-30"}
@@ -96,3 +99,29 @@ def test_limiter_prunes_idle_clients(monkeypatch):
         limiter.allow(name, 60, now=0.0)
     limiter.allow("d", 60, now=61.0)
     assert set(limiter._buckets) == {"d"}
+
+
+def test_non_ascii_key_is_rejected_not_crashing(monkeypatch):
+    monkeypatch.setenv("FINSIGHT_API_KEYS", "alpha-key")
+    response = client.get("/companies", headers={"X-API-Key": "clé".encode()})
+    assert response.status_code == 401
+
+
+def test_unknown_methods_share_one_metric_label():
+    assert metrics.method_label("GET") == "GET"
+    assert metrics.method_label("PROBE1") == metrics.method_label("PROBE2") == "OTHER"
+
+
+def test_unhandled_error_still_returns_request_id(monkeypatch):
+    def boom():
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(api, "list_companies", boom)
+    response = client.get("/companies", headers={"X-Request-ID": "trace-1"})
+    assert response.status_code == 500
+    assert response.headers["X-Request-ID"] == "trace-1"
+    assert response.json() == {"detail": "Internal server error"}
+
+
+def test_access_log_is_emitted_without_logging_setup():
+    assert api.log.handlers and api.log.level == logging.INFO
