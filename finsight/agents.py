@@ -1,5 +1,6 @@
 from datetime import date, datetime, time
 
+from finsight import calibration
 from finsight.quant import quant_agent
 from finsight.rag import rag_agent
 from finsight.schemas import AgentScores, AnalysisResponse, DataAsOf, Generation, Source
@@ -88,6 +89,21 @@ def news_agent(ticker: str, as_of: date | None = None) -> dict:
     }
 
 
+AGENT_WEIGHTS = {"research": 0.35, "news": 0.20, "quant": 0.30, "rag": 0.15}
+
+
+def composite_score(research: int, news: int, quant: int, rag: int) -> int:
+    """Weighted blend of the four agent scores. The backtest uses the same formula."""
+    scores = {"research": research, "news": news, "quant": quant, "rag": rag}
+    return int(round(sum(scores[name] * weight for name, weight in AGENT_WEIGHTS.items())))
+
+
+def heuristic_confidence(composite: int) -> int:
+    """The original hand-set confidence: distance from 50, clamped to 55-92.
+    Used when no calibration applies to the analysis date."""
+    return min(max(int(round(62 + abs(composite - 50) * 0.55)), 55), 92)
+
+
 def decide_signal(score: int) -> str:
     if score >= 72:
         return "BUY"
@@ -121,12 +137,13 @@ def run_investment_committee(ticker: str, question: str, as_of: date | None = No
     quant = quant_agent(ticker, analysis_date)
     rag = rag_agent(ticker, question, analysis_date)
 
-    composite = int(
-        round(research["score"] * 0.35 + news["score"] * 0.20 + quant["score"] * 0.30 + rag["score"] * 0.15)
-    )
+    composite = composite_score(research["score"], news["score"], quant["score"], rag["score"])
     signal = decide_signal(composite)
-    confidence = int(round(62 + abs(composite - 50) * 0.55))
-    confidence = min(max(confidence, 55), 92)
+    calibrated = calibration.confidence(signal, composite, analysis_date)
+    if calibrated is None:
+        confidence, confidence_method = heuristic_confidence(composite), "heuristic"
+    else:
+        confidence, confidence_method = calibrated, "calibrated"
     risks = build_risk_flags(research, quant, news)
 
     metrics = research["metrics"]
@@ -149,6 +166,7 @@ def run_investment_committee(ticker: str, question: str, as_of: date | None = No
         reasoning.append("Not reported in the filings, so scored neutral: " + ", ".join(research["missing"]) + ".")
     if risks:
         reasoning.append("The committee reduced conviction due to: " + ", ".join(risks) + ".")
+    reasoning.append(calibration.explain(signal, confidence_method))
 
     summary = (
         f"The agent committee rates {company.name} as {signal} with {confidence}% confidence. "
@@ -162,6 +180,7 @@ def run_investment_committee(ticker: str, question: str, as_of: date | None = No
         ticker=ticker,
         signal=signal,
         confidence=confidence,
+        confidence_method=confidence_method,
         composite_score=composite,
         agent_scores=AgentScores(
             research=research["score"],

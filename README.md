@@ -44,7 +44,27 @@ This happens once per process. Requests only read the database and never call SE
 2. **News Agent** labels each headline from the 30 days before the analysis date as positive, negative or neutral, then takes a recency-weighted average (one-week half-life). Labels come from the LLM when one is configured, otherwise from a finance word list with negation handling.
 3. **Quant Agent** computes momentum, realized volatility, RSI, SMA 20/50 trend and max drawdown over the last 180 trading days.
 4. **RAG Agent** ranks 10-K passages against the question with BM25 and returns the top three as numbered sources. Its score is how much of the question the passages cover, not a fixed number. With an LLM configured, it writes an answer that cites the passages as [1], [2], [3].
-5. **Orchestrator** combines the four scores into a signal, a confidence score, risk flags, and an explanation with data-freshness dates.
+5. **Orchestrator** combines the four scores into a signal, a confidence score, risk flags, and an explanation with data-freshness dates. Confidence is calibrated on the backtest when one covers the analysis date (see below).
+
+## Backtest and Calibrated Confidence
+
+```bash
+python -m finsight.backtest --start 2012-01-01
+```
+
+At every month-end since 2012, the Research and Quant agents score each watchlist company using only data available that day. Fundamentals come from filings already published, and prices are adjusted only for splits and dividends already known. Each call is then checked against the stock's return over the next 21 trading days, minus the equal-weight watchlist average over the same window:
+
+- BUY is right when the stock beats the average.
+- SELL is right when it lags.
+- HOLD is right when it stays within ±5%.
+
+News and filing-evidence scores are held at a neutral 50, because there is no historical news and the filing score depends on the question.
+
+The run writes `data/calibration.json`. It holds signal hit rates, the BUY-minus-SELL excess return, the mean rank IC, and an isotonic curve of P(beats the average | composite score). Each block of that curve is shrunk toward 50%.
+
+The API returns that curve's estimate as `confidence`, with `confidence_method: "calibrated"`. This only happens when the analysis date falls on or after the last outcome the fit used. Earlier dates get the hand-set heuristic and `"heuristic"`, so a past-dated analysis never sees outcomes from its own future.
+
+The report also checks itself out of sample. It fits on the first 70% of dates, using only outcomes known before the split, then compares Brier scores and reliability bins for the calibrated and heuristic confidence on the remaining 30%. See `GET /backtest` or the Backtest tab.
 
 ## LLM and Failure Handling
 
@@ -122,6 +142,7 @@ The response includes:
 - `sources`: citation number, form, filing date, section, EDGAR URL, excerpt and BM25 relevance.
 - `data_as_of`: fiscal year end, latest price date, filing date and headline count.
 - `generation` and `degraded`: how the answer and the sentiment were produced (see above).
+- `confidence_method`: `calibrated` or `heuristic` (see Backtest).
 
 Unknown tickers return 404. A date with too little price history, or a future date, returns 422.
 
@@ -150,8 +171,9 @@ uvicorn api:app --host 0.0.0.0 --port $PORT
 - Only the latest 10-K is stored, so an analysis dated before that filing has no RAG passages.
 - Yahoo Finance returns about 10 recent stories per ticker, so news history only builds up across ingestion runs. Use Finnhub for a 30-day window.
 - `yfinance` scrapes Yahoo and is not licensed for commercial use. Swap in a licensed price feed (Polygon, Tiingo) for anything beyond a demo.
-- Prices use Yahoo's adjusted close as of the last ingest, so a split or dividend after the analysis date can still change past price inputs. Point-in-time corporate-action factors are a planned upgrade.
-- Scoring weights and thresholds are hand-set and have not been backtested yet.
+- Scoring weights and signal thresholds are still hand-set. The backtest measures them and calibrates confidence, but it does not tune them.
+- The backtest covers 10 large-cap stocks and holds news and filing scores neutral. The live composite includes both, so calibrated confidence assumes they do not change how well the score ranks stocks.
+- The watchlist is today's list of companies, so the backtest has survivorship bias.
 - Retrieval is BM25 over keywords, so a question phrased differently from the filing can miss relevant passages. Embedding search is a planned upgrade.
 - The word-list sentiment misses context such as sarcasm or "less bad than expected". The LLM classifier handles more cases, but small local models make mistakes.
 

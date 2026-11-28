@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "horizon_days": 21,
+  "hold_band_pct": 5.0,
+  "start": "2012-01-31",
+  "end": "2026-09-30",
+  "fitted_through": "2026-10-29",
+  "n": 1770,
+  "tickers": [
+    "AAPL",
+    "AMZN",
+    "CAT",
+    "CVX",
+    "JNJ",
+    "JPM",
+    "MSFT",
+    "NVDA",
+    "TSLA",
+    "WMT"
+  ],
+  "neutral_inputs": [
+    "news",
+    "rag"
+  ],
+  "curve": [
+    [
+      37.026,
+      0.4545
+    ],
+    [
+      52.249,
+      0.4628
+    ],
+    [
+      65.887,
+      0.474
+    ],
+    [
+      77.333,
+      0.5455
+    ]
+  ],
+  "hold_hit_rate": 0.5883,
+  "signals": {
+    "BUY": {
+      "count": 118,
+      "hit_rate": 0.4661,
+      "mean_excess_pct": -0.91
+    },
+    "HOLD": {
+      "count": 1367,
+      "hit_rate": 0.5896,
+      "mean_excess_pct": -0.009
+    },
+    "SELL": {
+      "count": 285,
+      "hit_rate": 0.5123,
+      "mean_excess_pct": 0.421
+    }
+  },
+  "buy_minus_sell_excess_pct": -1.331,
+  "mean_rank_ic": 0.0089,
+  "evaluation": {
+    "train": {
+      "from": "2012-01-31",
+      "count": 1220
+    },
+    "test": {
+      "from": "2022-04-29",
+      "to": "2026-09-30",
+      "count": 540
+    },
+    "brier_calibrated": 0.259,
+    "brier_heuristic": 0.2797,
+    "reliability_calibrated": [
+      {
+        "range": "50-60%",
+        "count": 106,
+        "mean_predicted": 0.5458,
+        "observed": 0.4528
+      },
+      {
+        "range": "60-70%",
+        "count": 434,
+        "mean_predicted": 0.6212,
+        "observed": 0.5207
+      }
+    ],
+    "reliability_heuristic": [
+      {
+        "range": "60-70%",
+        "count": 355,
+        "mean_predicted": 0.6544,
+        "observed": 0.5014
+      },
+      {
+        "range": "70-80%",
+        "count": 185,
+        "mean_predicted": 0.7242,
+        "observed": 0.5189
+      }
+    ],
+    "test_signals": {
+      "BUY": {
+        "count": 46,
+        "hit_rate": 0.4565,
+        "mean_excess_pct": -2.048
+      },
+      "HOLD": {
+        "count": 434,
+        "hit_rate": 0.5207,
+        "mean_excess_pct": 0.062
+      },
+      "SELL": {
+        "count": 60,
+        "hit_rate": 0.45,
+        "mean_excess_pct": 1.121
+      }
+    }
+  }
+}
