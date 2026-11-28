@@ -1,15 +1,3 @@
----
-title: FinSight AI
-emoji: 📈
-colorFrom: blue
-colorTo: green
-sdk: docker
-app_file: app.py
-app_port: 8501
-pinned: false
-short_description: Point-in-time stock signals with calibrated confidence
----
-
 # FinSight AI
 
 FinSight AI rates a US large-cap stock BUY, HOLD or SELL. Four agents read the company's SEC filings, daily prices, recent headlines and 10-K text. The answer comes with the reasoning, cited filing passages, and a confidence figure calibrated on 14 years of backtested calls.
@@ -71,6 +59,8 @@ Or run Postgres, the API and the UI together:
 ```bash
 docker compose up --build
 ```
+
+[DEPLOYMENT.md](DEPLOYMENT.md) covers the Hugging Face Space, Render and settings to change before exposing the API.
 
 Other commands:
 

@@ -6,3 +6,16 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      # Set in the Render dashboard; without keys the API is open.
+      - key: FINSIGHT_API_KEYS
+        sync: false
+      # Postgres keeps data across deploys; without it SQLite is rebuilt on every start.
+      - key: DATABASE_URL
+        sync: false
+      - key: FINSIGHT_RATE_LIMIT_PER_MIN
+        value: "60"
+      - key: OPENAI_API_KEY
+        sync: false
