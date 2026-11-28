@@ -115,7 +115,7 @@ cols = st.columns(4)
 cols[0].metric("Research", f"{result.agent_scores.research}/100")
 cols[1].metric("News", f"{result.agent_scores.news}/100")
 cols[2].metric("Quant", f"{result.agent_scores.quant}/100")
-cols[3].metric("RAG Confidence", f"{result.agent_scores.rag}/100")
+cols[3].metric("Filing Evidence", f"{result.agent_scores.rag}/100")
 
 st.write(result.executive_summary)
 freshness = result.data_as_of
@@ -124,6 +124,12 @@ st.caption(
     f"prices to {freshness.latest_price_date}, filing of {freshness.latest_filing_date or 'n/a'}, "
     f"{freshness.news_count} headlines."
 )
+if result.degraded:
+    st.warning(
+        "The configured LLM was unavailable, so text was produced without it: "
+        + "; ".join(f"{name.replace('_', ' ')}: {g.reason}" for name, g in result.generation.items() if g.reason)
+    )
+
 tab1, tab2, tab3, tab4 = st.tabs(["Reasoning", "Risk Flags", "Grounded Answer", "API Payload"])
 
 with tab1:
@@ -140,8 +146,17 @@ with tab2:
 with tab3:
     st.markdown(result.grounded_answer)
     for source in result.sources:
-        st.markdown(f"- [{source.form} filed {source.filed}, {source.section}]({source.url})")
-    st.caption("Answer generated from passages retrieved from the company's latest annual SEC filing.")
+        st.markdown(
+            f"[{source.ref}] [{source.form} filed {source.filed}, {source.section}]({source.url}) "
+            f"(relevance {source.relevance:.1f})"
+        )
+    answer_gen = result.generation["answer"]
+    if answer_gen.mode == "llm":
+        route = "via the self-healing LLM gateway" if answer_gen.via_gateway else "direct"
+        failover = " after failover" if answer_gen.fallback_used else ""
+        st.caption(f"Written by {answer_gen.model} ({answer_gen.provider}, {route}{failover}) from the passages above.")
+    else:
+        st.caption(f"Quoted from the passages above without an LLM ({answer_gen.reason}).")
 
 with tab4:
     st.json(result.model_dump())
