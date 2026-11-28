@@ -6,6 +6,7 @@
 2. Create a Streamlit app from the repo.
 3. Set `app.py` as the entry file.
 4. Add `OPENAI_API_KEY` only if you want generated RAG responses.
+5. On first start the app loads the committed SEC snapshot in `data/snapshot/` and fetches prices and news, so the host needs outbound network access. Refresh the SEC snapshot with `python -m finsight.ingest --export-snapshot`.
 
 ## Hugging Face Spaces
 

@@ -1,18 +1,26 @@
+from datetime import date
+
 import numpy as np
 import pandas as pd
 
+from finsight.store import get_company, get_prices
 
-SEEDS = {"NOVA": 11, "AURA": 23, "ORBT": 37, "KRYN": 51}
+MIN_TRADING_DAYS = 30
 
 
-def get_price_frame(ticker: str) -> pd.DataFrame:
-    ticker = ticker.upper()
-    rng = np.random.default_rng(SEEDS.get(ticker, 99))
-    drift = {"NOVA": 0.0018, "AURA": 0.0013, "ORBT": 0.0004, "KRYN": -0.0002}.get(ticker, 0.0005)
-    volatility = {"NOVA": 0.018, "AURA": 0.016, "ORBT": 0.021, "KRYN": 0.026}.get(ticker, 0.02)
-    returns = rng.normal(drift, volatility, 180)
-    close = 100 * np.cumprod(1 + returns)
-    frame = pd.DataFrame({"day": np.arange(1, 181), "close": close})
+class InsufficientDataError(LookupError):
+    pass
+
+
+def get_price_frame(ticker: str, as_of: date | None = None) -> pd.DataFrame:
+    """Daily prices up to as_of. Indicators use the split- and dividend-adjusted close."""
+    get_company(ticker)
+    prices = get_prices(ticker, as_of)
+    if len(prices) < MIN_TRADING_DAYS:
+        raise InsufficientDataError(
+            f"Only {len(prices)} trading days of prices for {ticker.upper()} on or before {as_of or 'today'}"
+        )
+    frame = pd.DataFrame({"date": pd.to_datetime(prices["date"]), "close": prices["adj_close"].astype(float)})
     frame["return"] = frame["close"].pct_change().fillna(0)
     frame["sma_20"] = frame["close"].rolling(20, min_periods=1).mean()
     frame["sma_50"] = frame["close"].rolling(50, min_periods=1).mean()
@@ -28,8 +36,8 @@ def rsi(values: pd.Series, window: int = 14) -> float:
     return float(score.fillna(50).iloc[-1])
 
 
-def quant_agent(ticker: str) -> dict:
-    frame = get_price_frame(ticker)
+def quant_agent(ticker: str, as_of: date | None = None) -> dict:
+    frame = get_price_frame(ticker, as_of)
     latest = frame.iloc[-1]
     first = frame.iloc[0]
     momentum = ((latest["close"] / first["close"]) - 1) * 100
@@ -53,4 +61,5 @@ def quant_agent(ticker: str) -> dict:
         "rsi": round(current_rsi, 2),
         "trend": "positive" if trend_positive else "negative",
         "max_drawdown": round(drawdown, 2),
+        "price_date": latest["date"].date(),
     }
