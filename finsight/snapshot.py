@@ -43,7 +43,20 @@ def export_snapshot(engine: Engine, directory: Path = config.SNAPSHOT_DIR) -> di
     return counts
 
 
+# Tables that hold a complete set per ticker: loading replaces that ticker's rows.
+REPLACE_PER_TICKER = {"facts", "filing_chunks"}
+
+
 def load_snapshot(engine: Engine, directory: Path = config.SNAPSHOT_DIR) -> dict[str, int]:
+    """Load every snapshot table in one transaction.
+
+    Either all tables load or none do, so a company row always means the SEC data
+    for it is present, and an interrupted load is retried on the next start."""
+    with engine.begin() as conn:
+        return _load_tables(conn, directory)
+
+
+def _load_tables(conn, directory: Path) -> dict[str, int]:
     counts = {}
     for name in ORDER:
         table = db.TABLES[name]
@@ -64,7 +77,10 @@ def load_snapshot(engine: Engine, directory: Path = config.SNAPSHOT_DIR) -> dict
             {key: (None if _is_missing(value) else _native(value)) for key, value in row.items()}
             for row in frame.to_dict(orient="records")
         ]
-        counts[name] = db.upsert(engine, table, rows)
+        if name in REPLACE_PER_TICKER:
+            counts[name] = db.replace_ticker_rows(conn, table, {row["ticker"] for row in rows}, rows)
+        else:
+            counts[name] = db.upsert(conn, table, rows)
     return counts
 
 

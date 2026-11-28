@@ -25,18 +25,30 @@ def test_stale_tickers_flags_missing_and_old_prices(tmp_path):
     assert bootstrap.stale_tickers(engine, today=date(2025, 7, 10)) == ["AAA", "BBB"]
 
 
-def test_ensure_market_data_fetches_only_stale_tickers(tmp_path, monkeypatch):
+def test_ensure_market_data_fetches_prices_and_news_separately(tmp_path, monkeypatch):
     engine = _engine(tmp_path, date.today())
+    db.upsert(
+        engine,
+        db.news,
+        [{"ticker": "AAA", "published_at": datetime.now(), "headline": "h", "source": "", "url": "", "provider": "x"}],
+    )
     calls = []
 
     def fake_run(eng, tickers, sources):
         calls.append((tickers, sources))
-        return IngestReport(errors=["BBB: prices_daily failed: blocked"])
+        return IngestReport(errors=[f"{tickers[0]}: {sources[0]} failed: blocked"])
 
     monkeypatch.setenv("FINSIGHT_FETCH_MARKET_DATA", "1")
     monkeypatch.setattr(bootstrap.pipeline, "run", fake_run)
-    assert bootstrap.ensure_market_data(engine) == ["BBB: prices_daily failed: blocked"]
-    assert calls == [(["BBB"], ("prices", "news"))]
+    assert bootstrap.ensure_market_data(engine) == ["BBB: prices failed: blocked", "BBB: news failed: blocked"]
+    # AAA has a fresh price and fresh news, so it is fetched for neither.
+    assert calls == [(["BBB"], ("prices",)), (["BBB"], ("news",))]
+
+
+def test_news_is_retried_when_prices_are_fresh(tmp_path):
+    engine = _engine(tmp_path, date.today())
+    assert bootstrap.stale_tickers(engine) == ["BBB"]
+    assert bootstrap.stale_news_tickers(engine) == ["AAA", "BBB"]
 
 
 def test_ensure_market_data_never_raises(tmp_path, monkeypatch):
@@ -47,7 +59,7 @@ def test_ensure_market_data_never_raises(tmp_path, monkeypatch):
 
     monkeypatch.setenv("FINSIGHT_FETCH_MARKET_DATA", "1")
     monkeypatch.setattr(bootstrap.pipeline, "run", boom)
-    assert bootstrap.ensure_market_data(engine) == ["no network"]
+    assert bootstrap.ensure_market_data(engine) == ["no network", "no network"]
 
 
 def test_fetch_can_be_disabled(tmp_path, monkeypatch):

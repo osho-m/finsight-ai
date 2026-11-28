@@ -8,8 +8,8 @@ filing date. Missing inputs give ``None`` instead of a guessed number.
 from dataclasses import dataclass
 from datetime import date
 
-# For each metric, candidate XBRL concepts. Companies switch concepts over time
-# (Apple's "Revenues" stops in 2018), so the candidate with the most recent period wins.
+# For each metric, candidate XBRL concepts in priority order. Companies switch concepts
+# over time (Apple's "Revenues" stops in 2018), so values are merged per period.
 REVENUE = [
     "RevenueFromContractWithCustomerExcludingAssessedTax",
     "Revenues",
@@ -79,18 +79,16 @@ def _point_in_time(facts: list[Fact], as_of: date) -> dict[str, dict[tuple, Fact
 
 
 def _series(pit: dict[str, dict[tuple, Fact]], candidates: list[str]) -> dict[date, float]:
-    """Values by period end for the candidate concept with the most recent period."""
-    best: dict[date, float] = {}
-    best_end: date | None = None
+    """Values by period end, merged across candidate concepts.
+
+    Companies switch concepts over time, so each period takes the value of the
+    first candidate (in list order) that reports it. A year reported under an old
+    concept still serves as the comparison year for one reported under a new one."""
+    merged: dict[date, float] = {}
     for concept in candidates:
-        periods = pit.get(concept)
-        if not periods:
-            continue
-        series = {fact.end: fact.value for fact in periods.values()}
-        latest = max(series)
-        if best_end is None or latest > best_end:
-            best, best_end = series, latest
-    return best
+        for fact in (pit.get(concept) or {}).values():
+            merged.setdefault(fact.end, fact.value)
+    return merged
 
 
 def _pct_change(series: dict[date, float]) -> float | None:
@@ -144,8 +142,9 @@ def compute_metrics(facts: list[Fact], as_of: date) -> dict:
         debt_to_equity = total_debt / equity[period_end]
 
     fcf_margin = None
-    if latest_revenue and period_end in ocf:
-        fcf_margin = (ocf[period_end] - capex.get(period_end, 0.0)) / latest_revenue * 100
+    # A missing capex fact is not zero capex, so both inputs must be reported.
+    if latest_revenue and period_end in ocf and period_end in capex:
+        fcf_margin = (ocf[period_end] - capex[period_end]) / latest_revenue * 100
 
     return {
         "period_end": period_end,
