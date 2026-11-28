@@ -1,0 +1,11 @@
+ticker,cik,name,sector,description
+AAPL,320193,Apple Inc.,Electronic Computers,Apple Inc. files with the SEC under SIC code 3571 (Electronic Computers). Listed on Nasdaq.
+AMZN,1018724,AMAZON COM INC,Retail-Catalog & Mail-Order Houses,AMAZON COM INC files with the SEC under SIC code 5961 (Retail-Catalog & Mail-Order Houses). Listed on Nasdaq.
+CAT,18230,CATERPILLAR INC,Construction Machinery & Equip,CATERPILLAR INC files with the SEC under SIC code 3531 (Construction Machinery & Equip). Listed on NYSE.
+CVX,93410,CHEVRON CORP,Petroleum Refining,CHEVRON CORP files with the SEC under SIC code 2911 (Petroleum Refining). Listed on NYSE.
+JNJ,200406,JOHNSON & JOHNSON,Pharmaceutical Preparations,JOHNSON & JOHNSON files with the SEC under SIC code 2834 (Pharmaceutical Preparations). Listed on NYSE.
+JPM,19617,JPMORGAN CHASE & CO,National Commercial Banks,"JPMORGAN CHASE & CO files with the SEC under SIC code 6021 (National Commercial Banks). Listed on NYSE, NYSE, NYSE, NYSE, NYSE, NYSE, NYSE, NYSE, NYSE."
+MSFT,789019,MICROSOFT CORP,Services-Prepackaged Software,MICROSOFT CORP files with the SEC under SIC code 7372 (Services-Prepackaged Software). Listed on Nasdaq.
+NVDA,1045810,NVIDIA CORP,Semiconductors & Related Devices,NVIDIA CORP files with the SEC under SIC code 3674 (Semiconductors & Related Devices). Listed on Nasdaq.
+TSLA,1318605,"Tesla, Inc.",Motor Vehicles & Passenger Car Bodies,"Tesla, Inc. files with the SEC under SIC code 3711 (Motor Vehicles & Passenger Car Bodies). Listed on Nasdaq."
+WMT,104169,Walmart Inc.,Retail-Variety Stores,Walmart Inc. files with the SEC under SIC code 5331 (Retail-Variety Stores). Listed on Nasdaq.

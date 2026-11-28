@@ -1,152 +1,117 @@
+"""Read side: every agent input comes from the database, as known on ``as_of``."""
+
+from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 
 import pandas as pd
+from sqlalchemy import and_, func, select
+from sqlalchemy.engine import Engine
 
+from finsight import bootstrap, db
+from finsight.fundamentals import Fact, compute_metrics
 from finsight.schemas import Company
 
-
-COMPANIES = [
-    {
-        "ticker": "NOVA",
-        "name": "NovaGrid Systems",
-        "sector": "Clean Energy Infrastructure",
-        "description": "Builds grid-scale battery systems, optimization software, and renewable energy storage infrastructure.",
-        "revenue_growth": 31.4,
-        "gross_margin": 42.0,
-        "eps_growth": 18.8,
-        "debt_to_equity": 0.41,
-        "free_cash_flow_margin": 11.7,
-    },
-    {
-        "ticker": "AURA",
-        "name": "Aura Health Analytics",
-        "sector": "Healthcare AI",
-        "description": "Provides AI-assisted clinical workflow automation, patient risk scoring, and hospital operations analytics.",
-        "revenue_growth": 24.1,
-        "gross_margin": 55.5,
-        "eps_growth": 12.0,
-        "debt_to_equity": 0.28,
-        "free_cash_flow_margin": 9.8,
-    },
-    {
-        "ticker": "ORBT",
-        "name": "OrbitPay Technologies",
-        "sector": "Fintech",
-        "description": "Operates payment orchestration, fraud analytics, credit risk infrastructure, and merchant finance products.",
-        "revenue_growth": 15.7,
-        "gross_margin": 38.2,
-        "eps_growth": 8.6,
-        "debt_to_equity": 0.76,
-        "free_cash_flow_margin": 6.1,
-    },
-    {
-        "ticker": "KRYN",
-        "name": "Kryon Robotics",
-        "sector": "Industrial Automation",
-        "description": "Manufactures warehouse robotics, computer vision quality systems, and autonomous factory equipment.",
-        "revenue_growth": 19.5,
-        "gross_margin": 33.4,
-        "eps_growth": -3.1,
-        "debt_to_equity": 1.18,
-        "free_cash_flow_margin": -2.7,
-    },
-]
+NEWS_WINDOW_DAYS = 30
+NEWS_LIMIT = 15
 
 
-NEWS = {
-    "NOVA": [
-        "NovaGrid signs multi-year storage contract with European utility",
-        "Analysts raise concern about lithium input cost volatility",
-        "Company announces strong backlog conversion for grid batteries",
-        "New software platform improves battery dispatch efficiency",
-    ],
-    "AURA": [
-        "Aura Health wins hospital AI automation contract",
-        "Regulators request additional documentation on clinical workflow model",
-        "Customer retention improves after deployment of patient risk suite",
-        "Healthcare AI spending remains resilient despite budget pressure",
-    ],
-    "ORBT": [
-        "OrbitPay expands fraud analytics product to Southeast Asia",
-        "Merchant lending losses tick higher in latest quarter",
-        "Payment volume growth slows as consumer demand moderates",
-        "New bank partnership improves settlement reliability",
-    ],
-    "KRYN": [
-        "Kryon Robotics delays shipment of next-generation warehouse robot",
-        "Large retailer signs pilot agreement for autonomous picking system",
-        "Component shortage weighs on quarterly production",
-        "Management reiterates long-term automation demand outlook",
-    ],
-}
-
-
-FILINGS = {
-    "NOVA": [
-        "Management expects demand for grid-scale storage to grow as renewable penetration increases. Backlog quality improved due to longer-duration contracts.",
-        "Primary risks include lithium price volatility, project permitting delays, and customer concentration among utility buyers.",
-        "The company invested in battery dispatch optimization software to improve recurring revenue and reduce hardware-only margin pressure.",
-    ],
-    "AURA": [
-        "Aura Health Analytics sells AI workflow tools to hospital systems and aims to reduce administrative burden through automation.",
-        "Revenue visibility improved with multi-year SaaS contracts, but regulatory review and model validation requirements can lengthen sales cycles.",
-        "Management highlighted patient risk scoring, clinical documentation support, and hospital capacity forecasting as key growth areas.",
-    ],
-    "ORBT": [
-        "OrbitPay processes merchant transactions and provides fraud analytics, settlement routing, and embedded credit products.",
-        "Credit exposure from merchant financing may increase losses during weak macroeconomic periods.",
-        "The company is investing in real-time fraud detection and payment reliability to protect enterprise merchant retention.",
-    ],
-    "KRYN": [
-        "Kryon Robotics sells automation hardware and software to warehouses, factories, and logistics operators.",
-        "Gross margin remains pressured by component costs, delayed shipments, and implementation complexity.",
-        "Management believes labor shortages support long-term robotics demand, but near-term execution risk remains elevated.",
-    ],
-}
+class UnknownTickerError(LookupError):
+    def __init__(self, ticker: str):
+        super().__init__(f"Unknown ticker: {ticker}")
+        self.ticker = ticker
 
 
 @lru_cache(maxsize=1)
-def fundamentals_frame() -> pd.DataFrame:
-    return pd.DataFrame(COMPANIES)
+def engine() -> Engine:
+    return bootstrap.prepare(db.get_engine())
+
+
+def _end_of(as_of: date) -> datetime:
+    return datetime.combine(as_of, time.max)
 
 
 def list_companies() -> list[Company]:
-    return [
-        Company(
-            ticker=item["ticker"],
-            name=item["name"],
-            sector=item["sector"],
-            description=item["description"],
-        )
-        for item in COMPANIES
-    ]
+    with engine().connect() as conn:
+        rows = conn.execute(select(db.companies).order_by(db.companies.c.ticker)).mappings().all()
+    return [Company(ticker=r["ticker"], name=r["name"], sector=r["sector"], description=r["description"]) for r in rows]
 
 
 def get_company(ticker: str) -> Company:
     ticker = ticker.upper()
-    row = fundamentals_frame().query("ticker == @ticker")
-    if row.empty:
-        raise ValueError(f"Unknown ticker: {ticker}")
-    item = row.iloc[0].to_dict()
-    return Company(
-        ticker=item["ticker"],
-        name=item["name"],
-        sector=item["sector"],
-        description=item["description"],
+    with engine().connect() as conn:
+        row = conn.execute(select(db.companies).where(db.companies.c.ticker == ticker)).mappings().first()
+    if row is None:
+        raise UnknownTickerError(ticker)
+    return Company(ticker=row["ticker"], name=row["name"], sector=row["sector"], description=row["description"])
+
+
+def get_facts(ticker: str) -> list[Fact]:
+    with engine().connect() as conn:
+        rows = conn.execute(select(db.facts).where(db.facts.c.ticker == ticker.upper())).mappings().all()
+    return [
+        Fact(concept=r["concept"], start=r["start"], end=r["end"], value=r["value"], form=r["form"], filed=r["filed"])
+        for r in rows
+    ]
+
+
+def get_fundamentals(ticker: str, as_of: date | None = None) -> dict:
+    get_company(ticker)
+    return compute_metrics(get_facts(ticker), as_of or date.today())
+
+
+def get_news_items(ticker: str, as_of: date | None = None) -> list[dict]:
+    as_of = as_of or date.today()
+    start = datetime.combine(as_of - timedelta(days=NEWS_WINDOW_DAYS), time.min)
+    query = (
+        select(db.news)
+        .where(
+            and_(
+                db.news.c.ticker == ticker.upper(),
+                db.news.c.published_at >= start,
+                db.news.c.published_at <= _end_of(as_of),
+            )
+        )
+        .order_by(db.news.c.published_at.desc())
+        .limit(NEWS_LIMIT)
     )
+    with engine().connect() as conn:
+        return [dict(r) for r in conn.execute(query).mappings().all()]
 
 
-def get_fundamentals(ticker: str) -> dict:
-    ticker = ticker.upper()
-    row = fundamentals_frame().query("ticker == @ticker")
-    if row.empty:
-        raise ValueError(f"Unknown ticker: {ticker}")
-    return row.iloc[0].to_dict()
+def get_news(ticker: str, as_of: date | None = None) -> list[str]:
+    return [item["headline"] for item in get_news_items(ticker, as_of)]
 
 
-def get_news(ticker: str) -> list[str]:
-    return NEWS[ticker.upper()]
+def get_filings(ticker: str, as_of: date | None = None) -> list[dict]:
+    """Filing chunks from filings published on or before as_of."""
+    as_of = as_of or date.today()
+    query = (
+        select(db.filing_chunks)
+        .where(and_(db.filing_chunks.c.ticker == ticker.upper(), db.filing_chunks.c.filed <= as_of))
+        .order_by(db.filing_chunks.c.filed.desc(), db.filing_chunks.c.section, db.filing_chunks.c.chunk_index)
+    )
+    with engine().connect() as conn:
+        return [dict(r) for r in conn.execute(query).mappings().all()]
 
 
-def get_filings(ticker: str) -> list[str]:
-    return FILINGS[ticker.upper()]
+def get_prices(ticker: str, as_of: date | None = None, days: int = 180) -> pd.DataFrame:
+    """The last ``days`` trading days on or before as_of, oldest first."""
+    as_of = as_of or date.today()
+    query = (
+        select(db.prices_daily.c.date, db.prices_daily.c.close, db.prices_daily.c.adj_close)
+        .where(and_(db.prices_daily.c.ticker == ticker.upper(), db.prices_daily.c.date <= as_of))
+        .order_by(db.prices_daily.c.date.desc())
+        .limit(days)
+    )
+    with engine().connect() as conn:
+        rows = conn.execute(query).mappings().all()
+    return pd.DataFrame(rows, columns=["date", "close", "adj_close"]).iloc[::-1].reset_index(drop=True)
+
+
+def latest_price_date() -> date | None:
+    """Most recent trading day in the database: the default analysis date.
+
+    Defaulting to the data's own date (not the calendar date) keeps a frozen
+    snapshot honest: its news window and freshness labels do not drift."""
+    with engine().connect() as conn:
+        return conn.execute(select(func.max(db.prices_daily.c.date))).scalar_one()

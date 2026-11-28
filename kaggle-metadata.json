@@ -1,9 +1,11 @@
 {
-  "title": "FinSight AI Multi-Agent Financial Intelligence Synthetic Dataset",
-  "id": "osho-m/finsight-ai-synthetic-financial-intelligence",
+  "title": "FinSight AI SEC Fundamentals and 10-K Text",
+  "id": "osho-m/finsight-ai-sec-fundamentals-10k-text",
+  "subtitle": "XBRL annual-report facts and 10-K risk and MD&A text for 10 US large caps",
   "licenses": [
     {
       "name": "CC0-1.0"
     }
-  ]
+  ],
+  "keywords": ["finance", "nlp", "text data"]
 }
