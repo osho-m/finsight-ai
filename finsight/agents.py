@@ -14,6 +14,37 @@ METRIC_LABELS = {
     "debt_to_equity": "debt to equity",
 }
 
+METRIC_LABELS = {
+    "revenue_growth": "revenue growth",
+    "gross_margin": "gross margin",
+    "eps_growth": "EPS growth",
+    "free_cash_flow_margin": "free-cash-flow margin",
+    "debt_to_equity": "debt to equity",
+}
+
+
+def _clamp(value: float, low: float, high: float) -> float:
+    return min(max(value, low), high)
+
+
+# Lenders and insurers: operating cash flow swings with loans, deposits and trading assets.
+FINANCIAL_SECTOR_WORDS = ("bank", "savings institution", "insurance", "security brokers", "finance services")
+
+
+def research_agent(ticker: str, as_of: date | None = None) -> dict:
+    item = dict(get_fundamentals(ticker, as_of))
+    sector = get_company(ticker).sector.lower()
+    if any(word in sector for word in FINANCIAL_SECTOR_WORDS):
+        # Lenders fund themselves with debt and deposits, so neither free cash flow
+        # nor debt to equity reads the same way it does for other companies.
+        item["free_cash_flow_margin"] = None
+        item["debt_to_equity"] = None
+    # A metric the filings do not report (banks have no gross margin) scores neutral.
+    missing = [label for key, label in METRIC_LABELS.items() if item.get(key) is None]
+
+    def term(key: str, offset: float, low: float, high: float, weight: float) -> float:
+        value = item.get(key)
+        return 0.0 if value is None else _clamp(value - offset, low, high) * weight
 
 def _clamp(value: float, low: float, high: float) -> float:
     return min(max(value, low), high)
