@@ -1,19 +1,54 @@
+import logging
+import time
+import uuid
 from datetime import date
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from sqlalchemy import func, select
 
-from finsight import calibration, db, store
+from finsight import calibration, db, metrics, security, store
 from finsight.agents import run_investment_committee
 from finsight.quant import InsufficientDataError
 from finsight.schemas import AnalysisRequest, AnalysisResponse, CompanyListResponse
 from finsight.store import UnknownTickerError, list_companies
 
+log = logging.getLogger("finsight.api")
+
 app = FastAPI(
     title="FinSight AI API",
     description="Multi-agent financial intelligence API for explainable company analysis on SEC and market data.",
-    version="1.1.0",
+    version="1.2.0",
 )
+
+protected = [Depends(security.require_api_key)]
+
+
+@app.middleware("http")
+async def observe(request: Request, call_next):
+    """Request ID, access log line and Prometheus metrics for every request."""
+    request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+    started = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+    finally:
+        elapsed = time.perf_counter() - started
+        route = request.scope.get("route")
+        # Unmatched paths share one label so random URLs cannot grow the metric.
+        template = route.path if route is not None else "unmatched"
+        metrics.observe_request(request.method, template, status, elapsed)
+        log.info(
+            "request_id=%s method=%s route=%s status=%s ms=%.1f client=%s",
+            request_id,
+            request.method,
+            template,
+            status,
+            elapsed * 1000,
+            getattr(request.state, "client", "-"),
+        )
+    response.headers["X-Request-ID"] = request_id
+    return response
 
 
 @app.get("/", tags=["health"])
@@ -26,15 +61,23 @@ def health_check() -> dict:
         "service": "FinSight AI",
         "companies": companies,
         "latest_price_date": latest_price,
+        "auth": "api_key" if security.auth_enabled() else "disabled",
+        "calibration": "loaded" if calibration.load() is not None else "missing",
     }
 
 
-@app.get("/companies", response_model=CompanyListResponse, tags=["companies"])
+@app.get("/metrics", tags=["health"], include_in_schema=False)
+def prometheus_metrics() -> Response:
+    body, content_type = metrics.render()
+    return Response(content=body, media_type=content_type)
+
+
+@app.get("/companies", response_model=CompanyListResponse, tags=["companies"], dependencies=protected)
 def companies() -> CompanyListResponse:
     return CompanyListResponse(companies=list_companies())
 
 
-@app.get("/backtest", tags=["analysis"])
+@app.get("/backtest", tags=["analysis"], dependencies=protected)
 def backtest_report() -> dict:
     """The latest backtest: signal hit rates, out-of-sample Brier scores and the
     calibration curve behind ``confidence_method="calibrated"``."""
@@ -44,13 +87,15 @@ def backtest_report() -> dict:
     return report
 
 
-@app.post("/analyze", response_model=AnalysisResponse, tags=["analysis"])
+@app.post("/analyze", response_model=AnalysisResponse, tags=["analysis"], dependencies=protected)
 def analyze(request: AnalysisRequest) -> AnalysisResponse:
     if request.as_of and request.as_of > date.today():
         raise HTTPException(status_code=422, detail="as_of cannot be in the future")
     try:
-        return run_investment_committee(request.ticker, request.question, request.as_of)
+        result = run_investment_committee(request.ticker, request.question, request.as_of)
     except UnknownTickerError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InsufficientDataError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    metrics.observe_analysis(result)
+    return result
