@@ -4,3 +4,8 @@ __pycache__/
 .env
 .streamlit/secrets.toml
 .DS_Store
+
+# Local database (rebuilt from data/snapshot on startup)
+data/*.db
+data/*.db-journal
+.pytest_cache/

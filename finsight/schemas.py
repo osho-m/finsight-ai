@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import BaseModel, Field
 
 
@@ -9,10 +11,18 @@ class Company(BaseModel):
 
 
 class AnalysisRequest(BaseModel):
-    ticker: str = Field(..., examples=["NOVA"])
+    ticker: str = Field(..., min_length=1, max_length=16, examples=["AAPL"])
     question: str = Field(
         default="What are the main upside and downside risks?",
+        max_length=500,
         examples=["Should this company be considered for a medium-risk growth portfolio?"],
+    )
+    as_of: date | None = Field(
+        default=None,
+        description=(
+            "Analyze with only the data available on this date. Defaults to the latest trading day in the database."
+        ),
+        examples=["2025-06-30"],
     )
 
 
@@ -21,6 +31,22 @@ class AgentScores(BaseModel):
     news: int
     quant: int
     rag: int
+
+
+class Source(BaseModel):
+    form: str
+    filed: date
+    section: str
+    url: str
+    excerpt: str
+
+
+class DataAsOf(BaseModel):
+    analysis_date: date
+    fundamentals_period_end: date | None
+    latest_price_date: date
+    latest_filing_date: date | None
+    news_count: int
 
 
 class AnalysisResponse(BaseModel):
@@ -33,6 +59,8 @@ class AnalysisResponse(BaseModel):
     grounded_answer: str
     reasoning: list[str]
     risk_flags: list[str]
+    sources: list[Source] = []
+    data_as_of: DataAsOf
 
 
 class CompanyListResponse(BaseModel):

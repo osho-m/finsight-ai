@@ -1,10 +1,11 @@
-import streamlit as st
+from datetime import date
+
 import plotly.graph_objects as go
+import streamlit as st
 
 from finsight.agents import run_investment_committee
-from finsight.quant import get_price_frame
-from finsight.store import get_company, list_companies
-
+from finsight.quant import InsufficientDataError, get_price_frame
+from finsight.store import get_company, latest_price_date, list_companies
 
 st.set_page_config(
     page_title="FinSight AI",
@@ -17,12 +18,12 @@ def signal_color(signal: str) -> str:
     return {"BUY": "#15803d", "HOLD": "#a16207", "SELL": "#b91c1c"}.get(signal, "#334155")
 
 
-def price_chart(ticker: str) -> go.Figure:
-    prices = get_price_frame(ticker)
+def price_chart(ticker: str, as_of: date) -> go.Figure:
+    prices = get_price_frame(ticker, as_of)
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
-            x=prices["day"],
+            x=prices["date"],
             y=prices["close"],
             mode="lines",
             name="Close",
@@ -31,7 +32,7 @@ def price_chart(ticker: str) -> go.Figure:
     )
     fig.add_trace(
         go.Scatter(
-            x=prices["day"],
+            x=prices["date"],
             y=prices["sma_20"],
             mode="lines",
             name="SMA 20",
@@ -40,7 +41,7 @@ def price_chart(ticker: str) -> go.Figure:
     )
     fig.add_trace(
         go.Scatter(
-            x=prices["day"],
+            x=prices["date"],
             y=prices["sma_50"],
             mode="lines",
             name="SMA 50",
@@ -51,14 +52,14 @@ def price_chart(ticker: str) -> go.Figure:
         height=360,
         margin={"l": 20, "r": 20, "t": 20, "b": 20},
         legend={"orientation": "h", "y": 1.05},
-        xaxis_title="Trading Day",
-        yaxis_title="Synthetic Price",
+        xaxis_title="Date",
+        yaxis_title="Adjusted close (USD)",
     )
     return fig
 
 
 st.title("FinSight AI")
-st.caption("Multi-agent financial intelligence system for explainable investment research.")
+st.caption("Multi-agent financial intelligence on SEC EDGAR filings, daily market prices and news.")
 
 companies = list_companies()
 tickers = [company.ticker for company in companies]
@@ -70,14 +71,26 @@ with st.sidebar:
         "Research question",
         value="What are the main upside and downside risks for this company?",
         height=120,
+        max_chars=500,
+    )
+    as_of = st.date_input(
+        "Analysis date",
+        value=latest_price_date() or date.today(),
+        max_value=date.today(),
+        help="Point-in-time: only filings, prices and news available on this date are used.",
     )
     run_button = st.button("Run Agent Committee", type="primary", use_container_width=True)
 
 company = get_company(ticker)
 
-if run_button or "last_result" not in st.session_state or st.session_state.get("last_ticker") != ticker:
-    st.session_state["last_result"] = run_investment_committee(ticker, question)
-    st.session_state["last_ticker"] = ticker
+run_key = (ticker, as_of)
+if run_button or "last_result" not in st.session_state or st.session_state.get("last_key") != run_key:
+    try:
+        st.session_state["last_result"] = run_investment_committee(ticker, question, as_of)
+    except InsufficientDataError as exc:
+        st.error(str(exc))
+        st.stop()
+    st.session_state["last_key"] = run_key
 
 result = st.session_state["last_result"]
 
@@ -95,7 +108,7 @@ with left:
     )
 
 with right:
-    st.plotly_chart(price_chart(ticker), use_container_width=True)
+    st.plotly_chart(price_chart(ticker, as_of), use_container_width=True)
 
 st.subheader("Agent Committee Output")
 cols = st.columns(4)
@@ -105,7 +118,12 @@ cols[2].metric("Quant", f"{result.agent_scores.quant}/100")
 cols[3].metric("RAG Confidence", f"{result.agent_scores.rag}/100")
 
 st.write(result.executive_summary)
-
+freshness = result.data_as_of
+st.caption(
+    f"Data as of {freshness.analysis_date}: fiscal year ending {freshness.fundamentals_period_end or 'n/a'}, "
+    f"prices to {freshness.latest_price_date}, filing of {freshness.latest_filing_date or 'n/a'}, "
+    f"{freshness.news_count} headlines."
+)
 tab1, tab2, tab3, tab4 = st.tabs(["Reasoning", "Risk Flags", "Grounded Answer", "API Payload"])
 
 with tab1:
@@ -121,7 +139,9 @@ with tab2:
 
 with tab3:
     st.markdown(result.grounded_answer)
-    st.caption("Answer generated from retrieved company filing snippets in the local knowledge base.")
+    for source in result.sources:
+        st.markdown(f"- [{source.form} filed {source.filed}, {source.section}]({source.url})")
+    st.caption("Answer generated from passages retrieved from the company's latest annual SEC filing.")
 
 with tab4:
     st.json(result.model_dump())
