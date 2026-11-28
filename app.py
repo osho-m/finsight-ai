@@ -1,8 +1,10 @@
 from datetime import date
 
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from finsight import calibration
 from finsight.agents import run_investment_committee
 from finsight.quant import InsufficientDataError, get_price_frame
 from finsight.store import get_company, latest_price_date, list_companies
@@ -100,7 +102,14 @@ with left:
     st.subheader(f"{company.name} ({company.ticker})")
     st.write(company.description)
     st.metric("Final Signal", result.signal)
-    st.metric("Confidence", f"{result.confidence}%")
+    st.metric(
+        "Confidence",
+        f"{result.confidence}%",
+        help="Calibrated on the backtest"
+        if result.confidence_method == "calibrated"
+        else "Heuristic: no backtest calibration covers this date",
+    )
+    st.caption(f"Confidence method: {result.confidence_method}")
     st.metric("Composite Score", f"{result.composite_score}/100")
     st.markdown(
         f"<div style='height:8px;background:{signal_color(result.signal)};border-radius:4px'></div>",
@@ -130,7 +139,58 @@ if result.degraded:
         + "; ".join(f"{name.replace('_', ' ')}: {g.reason}" for name, g in result.generation.items() if g.reason)
     )
 
-tab1, tab2, tab3, tab4 = st.tabs(["Reasoning", "Risk Flags", "Grounded Answer", "API Payload"])
+tab1, tab2, tab3, tab5, tab4 = st.tabs(["Reasoning", "Risk Flags", "Grounded Answer", "Backtest", "API Payload"])
+
+with tab5:
+    report = calibration.load()
+    if report is None:
+        st.info("No backtest yet. Run `python -m finsight.backtest` to fit calibrated confidence.")
+    else:
+        evaluation = report["evaluation"]
+        st.markdown(
+            f"{report['n']} month-end calls on {len(report['tickers'])} companies, {report['start']} to "
+            f"{report['end']}. Each call is scored on its stock's return over the next {report['horizon_days']} "
+            "trading days against the watchlist average. News and filing scores are held neutral."
+        )
+        rows = [
+            {"Signal": s, "Calls": v["count"], "Hit rate": v.get("hit_rate"), "Mean excess %": v.get("mean_excess_pct")}
+            for s, v in report["signals"].items()
+        ]
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        cols = st.columns(3)
+        cols[0].metric("BUY - SELL excess", f"{report['buy_minus_sell_excess_pct']}%")
+        cols[1].metric("Out-of-sample Brier (calibrated)", evaluation.get("brier_calibrated"))
+        cols[2].metric("Out-of-sample Brier (heuristic)", evaluation.get("brier_heuristic"))
+        reliability = evaluation.get("reliability_calibrated", [])
+        if reliability:
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", name="Perfect", line={"dash": "dash"}))
+            fig.add_trace(
+                go.Scatter(
+                    x=[r["mean_predicted"] for r in reliability],
+                    y=[r["observed"] for r in reliability],
+                    mode="markers+lines",
+                    name="Calibrated",
+                    text=[f"{r['count']} calls" for r in reliability],
+                )
+            )
+            heuristic = evaluation.get("reliability_heuristic", [])
+            fig.add_trace(
+                go.Scatter(
+                    x=[r["mean_predicted"] for r in heuristic],
+                    y=[r["observed"] for r in heuristic],
+                    mode="markers+lines",
+                    name="Heuristic",
+                    text=[f"{r['count']} calls" for r in heuristic],
+                )
+            )
+            fig.update_layout(
+                title="Reliability on held-out dates",
+                xaxis_title="Predicted chance right",
+                yaxis_title="Observed share right",
+                height=360,
+            )
+            st.plotly_chart(fig, use_container_width=True)
 
 with tab1:
     for item in result.reasoning:

@@ -68,7 +68,14 @@ class DataAsOf(BaseModel):
 class AnalysisResponse(BaseModel):
     ticker: str
     signal: str
-    confidence: int
+    confidence: int = Field(description="Estimated chance, in percent, that the signal is right over the next month.")
+    confidence_method: Literal["calibrated", "heuristic"] = Field(
+        default="heuristic",
+        description=(
+            "'calibrated' when the confidence comes from the backtest calibration fitted on outcomes known "
+            "by the analysis date; 'heuristic' otherwise."
+        ),
+    )
     composite_score: int
     agent_scores: AgentScores
     executive_summary: str
