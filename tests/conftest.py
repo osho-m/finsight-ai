@@ -1,11 +1,13 @@
 """Test database: a throwaway SQLite file filled with a small, hand-built dataset.
 No test touches the network."""
 
+import os
 from datetime import date, datetime, timedelta
 
 import pytest
+from sqlalchemy import create_engine
 
-from finsight import calibration, db, store
+from finsight import calibration, db, security, store
 
 
 def _business_days(end: date, count: int) -> list[date]:
@@ -50,7 +52,12 @@ PRICE_END = date(2025, 6, 30)
 
 @pytest.fixture(scope="session")
 def database(tmp_path_factory):
-    url = f"sqlite:///{(tmp_path_factory.mktemp('db') / 'test.db').as_posix()}"
+    # CI also runs the suite against Postgres by setting FINSIGHT_TEST_DATABASE_URL.
+    url = os.getenv("FINSIGHT_TEST_DATABASE_URL")
+    if url:
+        db.metadata.drop_all(create_engine(url))
+    else:
+        url = f"sqlite:///{(tmp_path_factory.mktemp('db') / 'test.db').as_posix()}"
     engine = db.get_engine(url)
 
     db.upsert(
@@ -138,11 +145,14 @@ def database(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def use_test_database(database, monkeypatch):
+def use_test_database(database, monkeypatch, tmp_path):
     monkeypatch.setattr(store, "engine", lambda: database)
     # Tests never read the committed calibration; the ones that need one write their own.
-    monkeypatch.setenv("FINSIGHT_CALIBRATION_PATH", str(database.url.database) + ".no-calibration.json")
+    monkeypatch.setenv("FINSIGHT_CALIBRATION_PATH", str(tmp_path / "no-calibration.json"))
     calibration.load.cache_clear()
+    # Auth off and a fresh rate limiter, so test order never trips the limit.
+    monkeypatch.delenv("FINSIGHT_API_KEYS", raising=False)
+    security.limiter.reset()
     for name in ("OPENAI_API_KEY", "FINSIGHT_LLM_API_KEY", "FINSIGHT_LLM_BASE_URL"):
         monkeypatch.delenv(name, raising=False)
     yield

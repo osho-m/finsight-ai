@@ -10,3 +10,5 @@ openai==1.59.7
 SQLAlchemy==2.1.9
 requests==2.34.2
 yfinance==1.8.0
+prometheus-client==0.26.0
+psycopg[binary]==3.3.9
