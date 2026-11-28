@@ -36,12 +36,15 @@ def _float(value) -> float | None:
     return None if value is None or pd.isna(value) else float(value)
 
 
-def fetch_prices(ticker: str, years: int = 2) -> list[dict]:
+def fetch_prices(ticker: str, period: str = "max") -> list[dict]:
+    """Full daily history by default. Ingest replaces a ticker's prices wholesale so
+    every stored close shares one split basis, so the download must cover all the
+    history that past as_of reads need."""
     import yfinance as yf
 
     frame = yf.download(
         ticker,
-        period=f"{years}y",
+        period=period,
         auto_adjust=False,
         progress=False,
         multi_level_index=False,
@@ -50,6 +53,27 @@ def fetch_prices(ticker: str, years: int = 2) -> list[dict]:
     if frame is None or frame.empty:
         raise RuntimeError(f"yfinance returned no prices for {ticker}")
     return price_rows(ticker, frame)
+
+
+def action_rows(ticker: str, frame: pd.DataFrame) -> list[dict]:
+    """Rows for corporate_actions from yfinance ``Ticker.actions`` (Dividends, Stock Splits)."""
+    rows = []
+    for index, row in frame.iterrows():
+        dividend = _float(row.get("Dividends")) or 0.0
+        split = _float(row.get("Stock Splits")) or 1.0
+        if dividend == 0.0 and split == 1.0:
+            continue
+        rows.append({"ticker": ticker, "date": pd.Timestamp(index).date(), "dividend": dividend, "split_ratio": split})
+    return rows
+
+
+def fetch_actions(ticker: str) -> list[dict]:
+    import yfinance as yf
+
+    frame = yf.Ticker(ticker).actions
+    if frame is None or frame.empty:
+        return []
+    return action_rows(ticker, frame)
 
 
 def yfinance_news_rows(ticker: str, items: list[dict]) -> list[dict]:

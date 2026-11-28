@@ -95,17 +95,60 @@ def get_filings(ticker: str, as_of: date | None = None) -> list[dict]:
 
 
 def get_prices(ticker: str, as_of: date | None = None, days: int = 180) -> pd.DataFrame:
-    """The last ``days`` trading days on or before as_of, oldest first."""
+    """The last ``days`` trading days on or before as_of, oldest first, point-in-time.
+
+    ``close`` is the price as quoted on that day, seen from as_of: splits after
+    as_of are undone. ``adj_close`` also back-adjusts for dividends with an
+    ex-date on or before as_of. Nothing known only after as_of leaks in."""
     as_of = as_of or date.today()
-    query = (
-        select(db.prices_daily.c.date, db.prices_daily.c.close, db.prices_daily.c.adj_close)
-        .where(and_(db.prices_daily.c.ticker == ticker.upper(), db.prices_daily.c.date <= as_of))
-        .order_by(db.prices_daily.c.date.desc())
-        .limit(days)
+    ticker = ticker.upper()
+    prices_query = (
+        select(db.prices_daily.c.date, db.prices_daily.c.close)
+        .where(and_(db.prices_daily.c.ticker == ticker, db.prices_daily.c.date <= as_of))
+        .order_by(db.prices_daily.c.date)
     )
+    actions_query = select(db.corporate_actions).where(db.corporate_actions.c.ticker == ticker)
     with engine().connect() as conn:
-        rows = conn.execute(query).mappings().all()
-    return pd.DataFrame(rows, columns=["date", "close", "adj_close"]).iloc[::-1].reset_index(drop=True)
+        rows = conn.execute(prices_query).mappings().all()
+        actions = conn.execute(actions_query).mappings().all()
+    frame = pd.DataFrame(rows, columns=["date", "close"])
+    if frame.empty:
+        return pd.DataFrame(columns=["date", "close", "adj_close"])
+    frame["close"] = frame["close"].astype(float) * _future_split(actions, as_of)
+    frame["adj_close"] = _dividend_adjusted(frame, actions, as_of)
+    return frame.tail(days).reset_index(drop=True)
+
+
+def _future_split(actions, as_of: date) -> float:
+    """Product of split ratios after as_of. Stored closes are adjusted for all
+    splits, so multiplying by this restores the price as quoted on as_of."""
+    factor = 1.0
+    for action in actions:
+        if action["date"] > as_of and action["split_ratio"]:
+            factor *= action["split_ratio"]
+    return factor
+
+
+def _dividend_adjusted(frame: pd.DataFrame, actions, as_of: date) -> pd.Series:
+    """Back-adjust closes for dividends with ex-date on or before as_of.
+
+    Stored dividends share the closes' split basis, so both are scaled the same
+    way and the ratio is unaffected."""
+    future_split = _future_split(actions, as_of)
+    adj = frame["close"].copy()
+    for action in actions:
+        if action["date"] > as_of or not action["dividend"]:
+            continue
+        before = frame["date"] < action["date"]
+        if not before.any():
+            continue
+        prev_close = frame.loc[before, "close"].iloc[-1]
+        if prev_close <= 0:
+            continue
+        factor = 1 - action["dividend"] * future_split / prev_close
+        if factor > 0:
+            adj[before] *= factor
+    return adj
 
 
 def latest_price_date() -> date | None:
