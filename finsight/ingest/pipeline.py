@@ -77,11 +77,18 @@ def _step(report: IngestReport, ticker: str, key: str, job, *args) -> None:
 
 
 def _ingest_prices(engine: Engine, ticker: str) -> int:
-    count = db.upsert(engine, db.prices_daily, market.fetch_prices(ticker))
-    try:
-        db.upsert(engine, db.corporate_actions, market.fetch_actions(ticker))
-    except Exception:  # noqa: BLE001 - prices stay usable without actions
-        log.warning("%s corporate actions fetch failed; prices kept unadjusted", ticker, exc_info=True)
+    """Replace this ticker's prices and corporate actions together.
+
+    yfinance closes are split-adjusted to the download date, and get_prices undoes
+    later splits using corporate_actions. Both sets must share one split basis, so
+    both are fetched before anything is written and then replaced wholesale in one
+    transaction. If either fetch fails, the exception reaches _step as an ingest
+    error and the previous consistent data stays."""
+    prices = market.fetch_prices(ticker)
+    actions = market.fetch_actions(ticker)
+    with engine.begin() as conn:
+        count = db.replace_ticker_rows(conn, db.prices_daily, {ticker}, prices)
+        db.replace_ticker_rows(conn, db.corporate_actions, {ticker}, actions)
     return count
 
 

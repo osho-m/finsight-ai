@@ -67,12 +67,31 @@ def test_action_rows_skips_empty_rows():
     ]
 
 
-def test_ingest_prices_survives_actions_failure(database, monkeypatch):
-    rows = [{"ticker": "PIT5", "date": DATES[0], "close": 10.0, "adj_close": 10.0}]
-    monkeypatch.setattr(market, "fetch_prices", lambda ticker: rows)
+def test_actions_failure_keeps_previous_prices(database, monkeypatch):
+    _seed(database, "PIT5", [100.0] * 6)
+    fresh = [{"ticker": "PIT5", "date": DATES[0], "close": 50.0, "adj_close": 50.0}]
+    monkeypatch.setattr(market, "fetch_prices", lambda ticker: fresh)
 
     def boom(ticker):
         raise RuntimeError("actions down")
 
     monkeypatch.setattr(market, "fetch_actions", boom)
-    assert pipeline._ingest_prices(database, "PIT5") == 1
+    with pytest.raises(RuntimeError, match="actions down"):
+        pipeline._ingest_prices(database, "PIT5")
+    frame = store.get_prices("PIT5", as_of=DATES[-1])
+    assert frame["close"].tolist() == [100.0] * 6
+
+
+def test_refresh_replaces_old_split_basis(database, monkeypatch):
+    # Rows from an earlier download, before a later 2:1 split, are on the old basis.
+    _seed(database, "PIT6", [100.0] * 6)
+    # The refresh returns a shorter window on the new basis plus the split.
+    fresh = [{"ticker": "PIT6", "date": d, "close": 50.0, "adj_close": 50.0} for d in DATES[3:]]
+    split = [{"ticker": "PIT6", "date": date(2024, 6, 3), "dividend": 0.0, "split_ratio": 2.0}]
+    monkeypatch.setattr(market, "fetch_prices", lambda ticker: fresh)
+    monkeypatch.setattr(market, "fetch_actions", lambda ticker: split)
+    assert pipeline._ingest_prices(database, "PIT6") == 3
+    frame = store.get_prices("PIT6", as_of=DATES[-1])
+    # No stale old-basis rows remain to be doubled to 200.
+    assert frame["date"].tolist() == DATES[3:]
+    assert frame["close"].tolist() == [100.0] * 3
