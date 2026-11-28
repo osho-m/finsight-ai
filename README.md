@@ -41,14 +41,41 @@ This happens once per process. Requests only read the database and never call SE
 ## Agent System
 
 1. **Research Agent** scores revenue growth, gross margin, EPS growth, free-cash-flow margin and debt to equity from the latest annual report. For banks and insurers it skips free cash flow and debt to equity, which do not read the same way for lenders.
-2. **News Agent** scores headlines from the 30 days before the analysis date.
+2. **News Agent** labels each headline from the 30 days before the analysis date as positive, negative or neutral, then takes a recency-weighted average (one-week half-life). Labels come from the LLM when one is configured, otherwise from a finance word list with negation handling.
 3. **Quant Agent** computes momentum, realized volatility, RSI, SMA 20/50 trend and max drawdown over the last 180 trading days.
-4. **RAG Agent** retrieves the 10-K passages most relevant to the question (TF-IDF) and returns them as cited sources. With `OPENAI_API_KEY` set, it writes an answer grounded in those passages.
+4. **RAG Agent** ranks 10-K passages against the question with BM25 and returns the top three as numbered sources. Its score is how much of the question the passages cover, not a fixed number. With an LLM configured, it writes an answer that cites the passages as [1], [2], [3].
 5. **Orchestrator** combines the four scores into a signal, a confidence score, risk flags, and an explanation with data-freshness dates.
+
+## LLM and Failure Handling
+
+The LLM is optional, and every LLM output has a deterministic fallback. FinSight talks to any OpenAI-compatible endpoint. The intended setup is the [self-healing LLM gateway](https://github.com/osho-m/self-healing-llm-gateway), which adds multi-provider failover, retries, circuit breakers, rate limits and budgets in front of the models.
+
+| Failure | What FinSight does |
+|---|---|
+| No LLM configured | Quotes the passages and uses the word list. `degraded` stays `false`, because this is by design. |
+| Timeout or connection error | 20-second timeout and one retry, then the deterministic fallback. `degraded: true`, with the reason in `generation`. |
+| Endpoint keeps failing | After 3 failures in a row an in-process circuit breaker stops calling it for 60 seconds, then lets one probe through. |
+| Answer is unusable | Answers that are too short, have no citations, or cite a passage that was not provided are rejected and replaced with the quoted passages. |
+| Sentiment reply cannot be parsed | Falls back to the word list for that request. |
+
+Each response has a `generation` block for the answer and for news sentiment. It shows whether an LLM was used, which model and provider answered, whether the gateway failed over, the latency, and the reason when the fallback was used.
+
+Run it locally with the gateway and Ollama:
+
+```bash
+ollama pull qwen2.5:0.5b
+# in the self-healing-llm-gateway checkout:
+GATEWAY_POLICY_PATH=/path/to/finsight-ai/deploy/gateway-policy.yml python -m uvicorn app.main:app_factory --factory --port 8800
+# in finsight-ai:
+set FINSIGHT_LLM_BASE_URL=http://127.0.0.1:8800/v1
+set FINSIGHT_LLM_API_KEY=finsight-local-key
+set FINSIGHT_LLM_MODEL=balanced
+streamlit run app.py
+```
 
 ## Tech Stack
 
-Python, FastAPI, Streamlit, SQLAlchemy (SQLite by default; Postgres via `DATABASE_URL` is supported in code but not yet tested in CI), Pandas, NumPy, Pydantic, Plotly, `requests`, `yfinance`, and the optional OpenAI API.
+Python, FastAPI, Streamlit, OpenAI-compatible LLM client, SQLAlchemy (SQLite by default; Postgres via `DATABASE_URL` is supported in code but not yet tested in CI), Pandas, NumPy, Pydantic, Plotly, `requests`, `yfinance`, and the optional OpenAI API.
 
 ## Run Locally
 
@@ -92,8 +119,9 @@ curl -X POST http://localhost:8000/analyze \
 
 The response includes:
 
-- `sources`: form, filing date, section, EDGAR URL and excerpt.
+- `sources`: citation number, form, filing date, section, EDGAR URL, excerpt and BM25 relevance.
 - `data_as_of`: fiscal year end, latest price date, filing date and headline count.
+- `generation` and `degraded`: how the answer and the sentiment were produced (see above).
 
 Unknown tickers return 404. A date with too little price history, or a future date, returns 422.
 
@@ -123,6 +151,8 @@ uvicorn api:app --host 0.0.0.0 --port $PORT
 - Yahoo Finance returns about 10 recent stories per ticker, so news history only builds up across ingestion runs. Use Finnhub for a 30-day window.
 - `yfinance` scrapes Yahoo and is not licensed for commercial use. Swap in a licensed price feed (Polygon, Tiingo) for anything beyond a demo.
 - Scoring weights and thresholds are hand-set and have not been backtested yet.
+- Retrieval is BM25 over keywords, so a question phrased differently from the filing can miss relevant passages. Embedding search is a planned upgrade.
+- The word-list sentiment misses context such as sarcasm or "less bad than expected". The LLM classifier handles more cases, but small local models make mistakes.
 
 ## Disclaimer
 

@@ -140,5 +140,6 @@ def database(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def use_test_database(database, monkeypatch):
     monkeypatch.setattr(store, "engine", lambda: database)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    for name in ("OPENAI_API_KEY", "FINSIGHT_LLM_API_KEY", "FINSIGHT_LLM_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
     yield

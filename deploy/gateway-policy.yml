@@ -1,0 +1,27 @@
+# Local self-healing LLM gateway policy for FinSight (https://github.com/osho-m/self-healing-llm-gateway).
+# Qwen 2.5 0.5B on Ollama, falling back to the gateway's mock model. Plaintext key: local demos only.
+#   ollama pull qwen2.5:0.5b
+#   GATEWAY_POLICY_PATH=<this file> python -m uvicorn app.main:app_factory --factory --port 8800
+providers:
+  - name: qwen
+    kind: ollama
+    model: qwen2.5:0.5b
+    base_url: http://127.0.0.1:11434/v1
+    timeout_s: 60
+  - name: mock
+    kind: mock
+    model: mock-small
+
+tiers:
+  economy: [qwen, mock]
+  balanced: [qwen, mock]
+  premium: [qwen, mock]
+
+teams:
+  - team_id: finsight
+    name: FinSight
+    api_keys: [finsight-local-key]
+    allowed_tiers: [economy, balanced, premium]
+    requests_per_minute: 120
+    tokens_per_minute: 200000
+    daily_budget_usd: 5.0

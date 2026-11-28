@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -34,11 +35,26 @@ class AgentScores(BaseModel):
 
 
 class Source(BaseModel):
+    ref: int
     form: str
     filed: date
     section: str
     url: str
     excerpt: str
+    relevance: float
+
+
+class Generation(BaseModel):
+    """How a piece of text was produced. ``reason`` says why the LLM was not used."""
+
+    mode: Literal["llm", "deterministic"]
+    reason: str | None = None
+    model: str | None = None
+    provider: str | None = None
+    via_gateway: bool = False
+    fallback_used: bool = False
+    attempts: list[str] = []
+    latency_ms: float | None = None
 
 
 class DataAsOf(BaseModel):
@@ -60,6 +76,8 @@ class AnalysisResponse(BaseModel):
     reasoning: list[str]
     risk_flags: list[str]
     sources: list[Source] = []
+    generation: dict[str, Generation]
+    degraded: bool = Field(description="True when a configured LLM failed and deterministic output was used instead.")
     data_as_of: DataAsOf
 
 
