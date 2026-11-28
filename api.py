@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import func, select
 
-from finsight import db, store
+from finsight import calibration, db, store
 from finsight.agents import run_investment_committee
 from finsight.quant import InsufficientDataError
 from finsight.schemas import AnalysisRequest, AnalysisResponse, CompanyListResponse
@@ -32,6 +32,16 @@ def health_check() -> dict:
 @app.get("/companies", response_model=CompanyListResponse, tags=["companies"])
 def companies() -> CompanyListResponse:
     return CompanyListResponse(companies=list_companies())
+
+
+@app.get("/backtest", tags=["analysis"])
+def backtest_report() -> dict:
+    """The latest backtest: signal hit rates, out-of-sample Brier scores and the
+    calibration curve behind ``confidence_method="calibrated"``."""
+    report = calibration.load()
+    if report is None:
+        raise HTTPException(status_code=404, detail="No backtest yet. Run: python -m finsight.backtest")
+    return report
 
 
 @app.post("/analyze", response_model=AnalysisResponse, tags=["analysis"])

@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from finsight import db, store
+from finsight import calibration, db, store
 
 
 def _business_days(end: date, count: int) -> list[date]:
@@ -140,6 +140,9 @@ def database(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def use_test_database(database, monkeypatch):
     monkeypatch.setattr(store, "engine", lambda: database)
+    # Tests never read the committed calibration; the ones that need one write their own.
+    monkeypatch.setenv("FINSIGHT_CALIBRATION_PATH", str(database.url.database) + ".no-calibration.json")
+    calibration.load.cache_clear()
     for name in ("OPENAI_API_KEY", "FINSIGHT_LLM_API_KEY", "FINSIGHT_LLM_BASE_URL"):
         monkeypatch.delenv(name, raising=False)
     yield
