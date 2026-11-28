@@ -14,11 +14,12 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     create_engine,
+    delete,
     insert,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from finsight import config
 
@@ -93,7 +94,7 @@ filing_chunks = Table(
     Column("chunk_index", Integer, nullable=False),
     Column("text", Text, nullable=False),
     Column("url", Text, nullable=False, default=""),
-    UniqueConstraint("accession", "section", "chunk_index", name="uq_chunk"),
+    UniqueConstraint("ticker", "accession", "section", "chunk_index", name="uq_chunk"),
 )
 
 TABLES = {t.name: t for t in (companies, facts, prices_daily, news, filing_chunks)}
@@ -109,11 +110,14 @@ def get_engine(url: str | None = None) -> Engine:
     return engine
 
 
-def upsert(engine: Engine, table: Table, rows: list[dict]) -> int:
-    """Insert rows, skipping or refreshing ones that already exist."""
+def upsert(target: Engine | Connection, table: Table, rows: list[dict]) -> int:
+    """Insert rows, skipping or refreshing ones that already exist.
+
+    ``target`` is an Engine (one transaction of its own) or a Connection inside
+    the caller's transaction."""
     if not rows:
         return 0
-    dialect = engine.dialect.name
+    dialect = target.dialect.name
     if dialect == "sqlite":
         stmt = sqlite_insert(table)
     elif dialect == "postgresql":
@@ -129,10 +133,34 @@ def upsert(engine: Engine, table: Table, rows: list[dict]) -> int:
             )
         else:
             stmt = stmt.on_conflict_do_nothing(index_elements=keys)
-    with engine.begin() as conn:
-        for start in range(0, len(rows), 500):
-            conn.execute(stmt, rows[start : start + 500])
+    if isinstance(target, Connection):
+        _execute_batches(target, stmt, rows)
+    else:
+        with target.begin() as conn:
+            _execute_batches(conn, stmt, rows)
     return len(rows)
+
+
+def _execute_batches(conn: Connection, stmt, rows: list[dict]) -> None:
+    for start in range(0, len(rows), 500):
+        conn.execute(stmt, rows[start : start + 500])
+
+
+def replace_ticker_rows(target: Engine | Connection, table: Table, tickers: set[str], rows: list[dict]) -> int:
+    """Delete the given tickers' rows and insert ``rows`` in one transaction.
+
+    Used for tables that hold a complete set per ticker (facts, filing passages):
+    a failed insert rolls the delete back, and a nullable column in the unique key
+    can never produce duplicates because nothing old survives."""
+    if isinstance(target, Connection):
+        return _replace(target, table, tickers, rows)
+    with target.begin() as conn:
+        return _replace(conn, table, tickers, rows)
+
+
+def _replace(conn: Connection, table: Table, tickers: set[str], rows: list[dict]) -> int:
+    conn.execute(delete(table).where(table.c.ticker.in_(sorted(tickers))))
+    return upsert(conn, table, rows)
 
 
 def _conflict_keys(table: Table) -> list[str]:

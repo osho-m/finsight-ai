@@ -110,3 +110,28 @@ def test_no_facts_gives_empty_metrics():
         m[k] is None
         for k in ("revenue_growth", "gross_margin", "eps_growth", "debt_to_equity", "free_cash_flow_margin")
     )
+
+
+def test_comparison_year_survives_a_concept_change():
+    facts = [
+        f("Revenues", "2023-01-01", "2023-12-31", 100, "2024-02-15"),
+        f("RevenueFromContractWithCustomerExcludingAssessedTax", "2024-01-01", "2024-12-31", 120, "2025-02-15"),
+    ]
+    assert compute_metrics(facts, date(2025, 6, 30))["revenue_growth"] == 20.0
+
+
+def test_concept_priority_wins_when_both_report_a_period():
+    facts = BASE + [f("Revenues", "2024-01-01", "2024-12-31", 999, "2025-02-15")]
+    assert compute_metrics(facts, date(2025, 6, 30))["revenue_growth"] == 20.0
+
+
+def test_missing_capex_means_no_free_cash_flow_margin():
+    facts = [x for x in BASE if x.concept != "PaymentsToAcquirePropertyPlantAndEquipment"]
+    assert compute_metrics(facts, date(2025, 6, 30))["free_cash_flow_margin"] is None
+
+
+def test_reported_zero_capex_is_used():
+    facts = [x for x in BASE if x.concept != "PaymentsToAcquirePropertyPlantAndEquipment"] + [
+        f("PaymentsToAcquirePropertyPlantAndEquipment", "2024-01-01", "2024-12-31", 0, "2025-02-15")
+    ]
+    assert compute_metrics(facts, date(2025, 6, 30))["free_cash_flow_margin"] == 25.0

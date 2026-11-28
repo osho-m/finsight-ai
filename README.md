@@ -122,6 +122,7 @@ uvicorn api:app --host 0.0.0.0 --port $PORT
 - Only the latest 10-K is stored, so an analysis dated before that filing has no RAG passages.
 - Yahoo Finance returns about 10 recent stories per ticker, so news history only builds up across ingestion runs. Use Finnhub for a 30-day window.
 - `yfinance` scrapes Yahoo and is not licensed for commercial use. Swap in a licensed price feed (Polygon, Tiingo) for anything beyond a demo.
+- Prices use Yahoo's adjusted close as of the last ingest, so a split or dividend after the analysis date can still change past price inputs. Point-in-time corporate-action factors are a planned upgrade.
 - Scoring weights and thresholds are hand-set and have not been backtested yet.
 
 ## Disclaimer
