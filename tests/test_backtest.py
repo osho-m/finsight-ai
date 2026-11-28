@@ -35,9 +35,9 @@ def test_month_ends_picks_last_trading_day():
 
 def test_add_excess_is_relative_to_peers_and_drops_lone_dates():
     obs = [
-        {"date": date(2024, 1, 31), "ticker": "A", "forward_return": 0.10},
-        {"date": date(2024, 1, 31), "ticker": "B", "forward_return": 0.00},
-        {"date": date(2024, 2, 29), "ticker": "A", "forward_return": 0.05},
+        {"date": date(2024, 1, 31), "ticker": "A", "forward_return": 0.10, "outcome_date": date(2024, 3, 1)},
+        {"date": date(2024, 1, 31), "ticker": "B", "forward_return": 0.00, "outcome_date": date(2024, 3, 1)},
+        {"date": date(2024, 2, 29), "ticker": "A", "forward_return": 0.05, "outcome_date": date(2024, 3, 29)},
     ]
     kept = backtest.add_excess(obs)
     assert [(o["ticker"], round(o["excess_return"], 4)) for o in kept] == [("A", 0.05), ("B", -0.05)]
@@ -78,7 +78,7 @@ def test_evaluate_trains_only_on_outcomes_before_the_split():
     obs = _synthetic()
     evaluation = backtest.evaluate(obs)
     split = date.fromisoformat(evaluation["test"]["from"])
-    train_count = sum(o["outcome_date"] < split for o in obs)
+    train_count = sum(o["label_date"] < split for o in obs)
     assert evaluation["train"]["count"] == train_count
     assert evaluation["brier_calibrated"] is not None
 
@@ -123,3 +123,34 @@ def test_run_on_test_database():
 def test_backtest_endpoint_404_without_report():
     response = TestClient(app).get("/backtest")
     assert response.status_code == 404
+
+
+def test_equal_scores_are_pooled_before_shrinking():
+    curve = calibration.fit_curve([75] * 100, [True] * 100)
+    # One block of 100 wins plus the prior: (100 + 10) / (100 + 20).
+    assert curve == [[75.0, pytest.approx(110 / 120, abs=1e-4)]]
+
+
+def test_label_date_waits_for_every_peer():
+    obs = [
+        {"date": date(2024, 1, 31), "ticker": "A", "forward_return": 0.1, "outcome_date": date(2024, 3, 1)},
+        {"date": date(2024, 1, 31), "ticker": "B", "forward_return": 0.0, "outcome_date": date(2024, 3, 4)},
+    ]
+    assert {o["label_date"] for o in backtest.add_excess(obs)} == {date(2024, 3, 4)}
+
+
+def test_other_horizon_does_not_drive_confidence(tmp_path, monkeypatch):
+    report = backtest.build_report(_synthetic(), horizon=63)
+    file = tmp_path / "calibration.json"
+    file.write_text(json.dumps(report), encoding="utf-8")
+    monkeypatch.setenv("FINSIGHT_CALIBRATION_PATH", str(file))
+    assert calibration.load()["horizon_days"] == 63
+    assert calibration.confidence("BUY", 80, date(2030, 1, 1)) is None
+
+
+def test_load_picks_up_a_report_written_later(tmp_path, monkeypatch):
+    file = tmp_path / "calibration.json"
+    monkeypatch.setenv("FINSIGHT_CALIBRATION_PATH", str(file))
+    assert calibration.load() is None
+    file.write_text(json.dumps(backtest.build_report(_synthetic())), encoding="utf-8")
+    assert calibration.load() is not None

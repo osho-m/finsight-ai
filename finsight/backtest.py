@@ -27,7 +27,7 @@ from finsight.quant import InsufficientDataError, quant_agent
 
 log = logging.getLogger(__name__)
 
-HORIZON_DAYS = 21
+HORIZON_DAYS = calibration.LIVE_HORIZON_DAYS
 HOLD_BAND_PCT = 5.0
 NEUTRAL = 50
 TRAIN_SHARE = 0.7
@@ -86,7 +86,11 @@ def run(tickers: list[str], start: date, end: date | None = None, horizon: int =
 
 def add_excess(observations: list[dict]) -> list[dict]:
     """Excess return over the equal-weight average of the tickers scored that day.
-    Days with a single ticker have no peer group and are dropped."""
+    Days with a single ticker have no peer group and are dropped.
+
+    ``label_date`` is the latest outcome date among the peers: a ticker missing a
+    session ends its window later than the rest, and the excess label depends on
+    every peer's window, so the label is only known once all of them have ended."""
     by_date = defaultdict(list)
     for obs in observations:
         by_date[obs["date"]].append(obs)
@@ -95,8 +99,9 @@ def add_excess(observations: list[dict]) -> list[dict]:
         if len(group) < 2:
             continue
         mean = sum(o["forward_return"] for o in group) / len(group)
+        label_date = max(o["outcome_date"] for o in group)
         for obs in group:
-            kept.append({**obs, "excess_return": obs["forward_return"] - mean})
+            kept.append({**obs, "excess_return": obs["forward_return"] - mean, "label_date": label_date})
     return sorted(kept, key=lambda o: (o["date"], o["ticker"]))
 
 
@@ -181,13 +186,13 @@ def brier(predicted: list[float], outcomes: list[bool]) -> float | None:
 
 def evaluate(observations: list[dict], band_pct: float = HOLD_BAND_PCT) -> dict:
     """Out-of-sample check: fit on the earliest TRAIN_SHARE of dates, score the rest.
-    Training rows whose outcome falls after the split are dropped, so no test-period
+    Training rows whose label needs a peer outcome after the split are dropped, so no test-period
     return leaks into the fit."""
     dates = sorted({o["date"] for o in observations})
     if len(dates) < 4:
         return {"note": "too few dates for an out-of-sample split"}
     split = dates[int(len(dates) * TRAIN_SHARE)]
-    train = [o for o in observations if o["outcome_date"] < split]
+    train = [o for o in observations if o["label_date"] < split]
     test = [o for o in observations if o["date"] >= split]
     model = fit(train, band_pct)
     outcomes = [is_right(o, band_pct) for o in test]
@@ -227,7 +232,7 @@ def build_report(observations: list[dict], horizon: int = HORIZON_DAYS, band_pct
         "hold_band_pct": band_pct,
         "start": str(observations[0]["date"]),
         "end": str(observations[-1]["date"]),
-        "fitted_through": str(max(o["outcome_date"] for o in observations)),
+        "fitted_through": str(max(o["label_date"] for o in observations)),
         "n": len(observations),
         "tickers": sorted({o["ticker"] for o in observations}),
         "neutral_inputs": ["news", "rag"],

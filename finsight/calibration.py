@@ -22,6 +22,9 @@ from pathlib import Path
 
 from finsight import config
 
+# The outcome window the API's confidence describes: about one month of trading.
+LIVE_HORIZON_DAYS = 21
+
 # Pseudo-observations at 50% added to each isotonic block, so a block built from a
 # handful of outcomes cannot claim near-certainty.
 PRIOR_WEIGHT = 20.0
@@ -31,14 +34,25 @@ def path() -> Path:
     return Path(os.getenv("FINSIGHT_CALIBRATION_PATH") or config.DATA_DIR / "calibration.json")
 
 
-@lru_cache(maxsize=1)
 def load() -> dict | None:
+    """The current report, re-read when the file appears, changes or goes away,
+    so a running server picks up a new backtest without a restart."""
     file = path()
-    if not file.exists():
+    try:
+        mtime = file.stat().st_mtime_ns
+    except FileNotFoundError:
         return None
-    data = json.loads(file.read_text(encoding="utf-8"))
+    return _read(str(file), mtime)
+
+
+@lru_cache(maxsize=4)
+def _read(file: str, mtime: int) -> dict:
+    data = json.loads(Path(file).read_text(encoding="utf-8"))
     data["fitted_through"] = date.fromisoformat(data["fitted_through"])
     return data
+
+
+load.cache_clear = _read.cache_clear
 
 
 def _pav(points: list[tuple[float, float, float]]) -> list[list[float]]:
@@ -58,7 +72,13 @@ def fit_curve(scores: list[float], outcomes: list[bool]) -> list[list[float]]:
     """Monotone curve of P(outcome) against score, as [score, probability] knots."""
     if not scores:
         return []
-    raw = _pav(sorted((float(s), 1.0 if o else 0.0, 1.0) for s, o in zip(scores, outcomes, strict=True)))
+    # Pool equal scores first, so the prior is applied once per score, not once per row.
+    pooled: dict[float, list[float]] = {}
+    for s, o in zip(scores, outcomes, strict=True):
+        total = pooled.setdefault(float(s), [0.0, 0.0])
+        total[0] += 1.0 if o else 0.0
+        total[1] += 1.0
+    raw = _pav([(s, hits / n, n) for s, (hits, n) in sorted(pooled.items())])
     # Shrink each block toward 50%, then pool again in case shrinking broke the order.
     shrunk = [
         (x_sum / w, (y_sum + PRIOR_WEIGHT * 0.5) / (w + PRIOR_WEIGHT), w + PRIOR_WEIGHT) for x_sum, y_sum, w in raw
@@ -90,6 +110,10 @@ def confidence(signal: str, composite: int, analysis_date: date) -> int | None:
     """Calibrated confidence in percent, or None when no calibration covers analysis_date."""
     data = load()
     if data is None or analysis_date < data["fitted_through"]:
+        return None
+    # The API promises next-month odds; a report fitted on another horizon answers a
+    # different question, so it stays a report and does not drive confidence.
+    if data.get("horizon_days") != LIVE_HORIZON_DAYS:
         return None
     p = probability_right(signal, composite, data["curve"], data["hold_hit_rate"])
     return min(max(int(round(p * 100)), 1), 99)
