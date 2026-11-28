@@ -13,7 +13,8 @@ class InsufficientDataError(LookupError):
 
 
 def get_price_frame(ticker: str, as_of: date | None = None) -> pd.DataFrame:
-    """Daily prices up to as_of. Indicators use the split- and dividend-adjusted close."""
+    """Daily prices up to as_of. Indicators use the close adjusted point-in-time:
+    only splits and dividends known on as_of are applied."""
     get_company(ticker)
     prices = get_prices(ticker, as_of)
     if len(prices) < MIN_TRADING_DAYS:

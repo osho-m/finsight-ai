@@ -69,6 +69,18 @@ prices_daily = Table(
     Column("volume", Float),
 )
 
+# Dividends and splits by ex-date. get_prices adjusts closes at read time using only
+# the actions known on the analysis date, so a backtest never sees a future split
+# or dividend baked into an earlier price.
+corporate_actions = Table(
+    "corporate_actions",
+    metadata,
+    Column("ticker", String(16), primary_key=True),
+    Column("date", Date, primary_key=True),
+    Column("dividend", Float, nullable=False, default=0.0),
+    Column("split_ratio", Float, nullable=False, default=1.0),
+)
+
 news = Table(
     "news",
     metadata,
@@ -97,7 +109,7 @@ filing_chunks = Table(
     UniqueConstraint("ticker", "accession", "section", "chunk_index", name="uq_chunk"),
 )
 
-TABLES = {t.name: t for t in (companies, facts, prices_daily, news, filing_chunks)}
+TABLES = {t.name: t for t in (companies, facts, prices_daily, corporate_actions, news, filing_chunks)}
 
 
 @lru_cache(maxsize=4)

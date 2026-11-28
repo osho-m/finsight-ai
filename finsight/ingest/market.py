@@ -52,6 +52,27 @@ def fetch_prices(ticker: str, years: int = 2) -> list[dict]:
     return price_rows(ticker, frame)
 
 
+def action_rows(ticker: str, frame: pd.DataFrame) -> list[dict]:
+    """Rows for corporate_actions from yfinance ``Ticker.actions`` (Dividends, Stock Splits)."""
+    rows = []
+    for index, row in frame.iterrows():
+        dividend = _float(row.get("Dividends")) or 0.0
+        split = _float(row.get("Stock Splits")) or 1.0
+        if dividend == 0.0 and split == 1.0:
+            continue
+        rows.append({"ticker": ticker, "date": pd.Timestamp(index).date(), "dividend": dividend, "split_ratio": split})
+    return rows
+
+
+def fetch_actions(ticker: str) -> list[dict]:
+    import yfinance as yf
+
+    frame = yf.Ticker(ticker).actions
+    if frame is None or frame.empty:
+        return []
+    return action_rows(ticker, frame)
+
+
 def yfinance_news_rows(ticker: str, items: list[dict]) -> list[dict]:
     rows = []
     for item in items:

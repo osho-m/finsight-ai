@@ -77,7 +77,12 @@ def _step(report: IngestReport, ticker: str, key: str, job, *args) -> None:
 
 
 def _ingest_prices(engine: Engine, ticker: str) -> int:
-    return db.upsert(engine, db.prices_daily, market.fetch_prices(ticker))
+    count = db.upsert(engine, db.prices_daily, market.fetch_prices(ticker))
+    try:
+        db.upsert(engine, db.corporate_actions, market.fetch_actions(ticker))
+    except Exception:  # noqa: BLE001 - prices stay usable without actions
+        log.warning("%s corporate actions fetch failed; prices kept unadjusted", ticker, exc_info=True)
+    return count
 
 
 def _ingest_news(engine: Engine, ticker: str) -> int:
