@@ -77,7 +77,23 @@ def _step(report: IngestReport, ticker: str, key: str, job, *args) -> None:
 
 
 def _ingest_prices(engine: Engine, ticker: str) -> int:
-    return db.upsert(engine, db.prices_daily, market.fetch_prices(ticker))
+    """Replace this ticker's prices and corporate actions together.
+
+    yfinance closes are split-adjusted to the download date, and get_prices undoes
+    later splits using corporate_actions. Both sets must share one split basis, so
+    both are fetched before anything is written and then replaced wholesale in one
+    transaction. If either fetch fails, the exception reaches _step as an ingest
+    error and the previous consistent data stays."""
+    prices = market.fetch_prices(ticker)
+    if not prices:
+        # A download of only missing closes normalizes to nothing; replacing with
+        # that would wipe the stored history.
+        raise RuntimeError(f"no usable closes for {ticker}; stored prices kept")
+    actions = market.fetch_actions(ticker)
+    with engine.begin() as conn:
+        count = db.replace_ticker_rows(conn, db.prices_daily, {ticker}, prices)
+        db.replace_ticker_rows(conn, db.corporate_actions, {ticker}, actions)
+    return count
 
 
 def _ingest_news(engine: Engine, ticker: str) -> int:
