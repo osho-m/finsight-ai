@@ -154,3 +154,11 @@ def test_load_picks_up_a_report_written_later(tmp_path, monkeypatch):
     assert calibration.load() is None
     file.write_text(json.dumps(backtest.build_report(_synthetic())), encoding="utf-8")
     assert calibration.load() is not None
+
+
+def test_write_report_replaces_atomically(tmp_path):
+    out = tmp_path / "calibration.json"
+    out.write_text("old", encoding="utf-8")
+    backtest.write_report({"n": 1}, str(out))
+    assert json.loads(out.read_text(encoding="utf-8")) == {"n": 1}
+    assert [p.name for p in tmp_path.iterdir()] == ["calibration.json"]

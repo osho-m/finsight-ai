@@ -18,8 +18,10 @@ import argparse
 import json
 import logging
 import math
+import os
 from collections import defaultdict
 from datetime import date
+from pathlib import Path
 
 from finsight import calibration, config, store
 from finsight.agents import composite_score, decide_signal, heuristic_confidence, research_agent
@@ -242,6 +244,20 @@ def build_report(observations: list[dict], horizon: int = HORIZON_DAYS, band_pct
         "mean_rank_ic": round(sum(daily_ic) / len(daily_ic), 4) if daily_ic else None,
         "evaluation": evaluate(observations, band_pct),
     }
+
+
+def write_report(report: dict, out: str) -> None:
+    """Write to a temporary file beside ``out``, then swap it in, so a running
+    server that reloads the report never reads a half-written file."""
+    target = Path(out)
+    tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as file:
+            json.dump(report, file, indent=2)
+            file.write("\n")
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def main(argv: list[str] | None = None) -> dict:
