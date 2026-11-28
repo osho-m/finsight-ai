@@ -1,34 +1,10 @@
-from datetime import date
+from datetime import date, datetime, time
 
 from finsight.quant import quant_agent
 from finsight.rag import rag_agent
-from finsight.schemas import AgentScores, AnalysisResponse, DataAsOf, Source
-from finsight.store import get_company, get_fundamentals, get_news, latest_price_date
-
-POSITIVE_TERMS = {
-    "wins",
-    "improves",
-    "strong",
-    "growth",
-    "raises",
-    "expands",
-    "partnership",
-    "contract",
-    "resilient",
-    "conversion",
-}
-
-NEGATIVE_TERMS = {
-    "concern",
-    "volatility",
-    "losses",
-    "slows",
-    "delays",
-    "shortage",
-    "pressure",
-    "regulators",
-    "risk",
-}
+from finsight.schemas import AgentScores, AnalysisResponse, DataAsOf, Generation, Source
+from finsight.sentiment import score_headlines
+from finsight.store import get_company, get_fundamentals, get_news_items, latest_price_date
 
 METRIC_LABELS = {
     "revenue_growth": "revenue growth",
@@ -98,19 +74,18 @@ def research_agent(ticker: str, as_of: date | None = None) -> dict:
 
 
 def news_agent(ticker: str, as_of: date | None = None) -> dict:
-    headlines = get_news(ticker, as_of)
-    total = 0
-    observations = []
-    for headline in headlines:
-        words = set(headline.lower().replace("-", " ").split())
-        positive_hits = len(words & POSITIVE_TERMS)
-        negative_hits = len(words & NEGATIVE_TERMS)
-        total += positive_hits - negative_hits
-        if positive_hits or negative_hits:
-            observations.append(headline)
-
-    score = int(round(min(max(55 + total * 8, 0), 100)))
-    return {"score": score, "headlines": headlines, "observations": observations}
+    as_of = as_of or date.today()
+    items = get_news_items(ticker, as_of)
+    result = score_headlines(items, datetime.combine(as_of, time.max))
+    headlines = [item["headline"] for item in items]
+    labelled = list(zip(headlines, result["labels"], strict=True))
+    return {
+        "score": result["score"],
+        "headlines": headlines,
+        "positive": [h for h, label in labelled if label > 0],
+        "negative": [h for h, label in labelled if label < 0],
+        "generation": result["generation"],
+    }
 
 
 def decide_signal(score: int) -> str:
@@ -128,9 +103,13 @@ def build_risk_flags(research: dict, quant: dict, news: dict) -> list[str]:
         flags.append("high realized volatility")
     if quant["max_drawdown"] <= -25:
         flags.append("material recent drawdown")
-    if news["score"] < 50:
+    if news["score"] < 45:
         flags.append("negative news sentiment")
     return flags
+
+
+# Deterministic output for these reasons is by design, not a failure.
+NOT_DEGRADED = {"no LLM configured", "no headlines in window", "no matching filing passages"}
 
 
 def run_investment_committee(ticker: str, question: str, as_of: date | None = None) -> AnalysisResponse:
@@ -155,12 +134,13 @@ def run_investment_committee(ticker: str, question: str, as_of: date | None = No
     reasoning = [
         f"Research Agent scored {research['score']}/100 from SEC XBRL fundamentals for {company.name} "
         f"(fiscal year ending {period}).",
-        f"News Agent scored {news['score']}/100 after reading {len(news['headlines'])} headlines "
-        f"from the 30 days before {analysis_date}.",
+        f"News Agent scored {news['score']}/100 from {len(news['headlines'])} headlines in the 30 days before "
+        f"{analysis_date} ({len(news['positive'])} positive, {len(news['negative'])} negative, recency-weighted; "
+        f"{'LLM' if news['generation']['mode'] == 'llm' else 'lexicon'} classifier).",
         f"Quant Agent scored {quant['score']}/100 with {quant['momentum']}% momentum, {quant['volatility']}% "
         f"volatility, and RSI {quant['rsi']} (prices to {quant['price_date']}).",
-        f"RAG Agent scored {rag['score']}/100 using {len(rag['sources'])} passages retrieved "
-        "from the latest annual filing.",
+        f"RAG Agent scored {rag['score']}/100: {len(rag['sources'])} filing passages cover "
+        f"{int(rag['coverage'] * 100)}% of the question's terms.",
     ]
 
     if research["strengths"]:
@@ -177,6 +157,7 @@ def run_investment_committee(ticker: str, question: str, as_of: date | None = No
     )
 
     sources = [Source(**source) for source in rag["sources"]]
+    generation = {"answer": Generation(**rag["generation"]), "news_sentiment": Generation(**news["generation"])}
     return AnalysisResponse(
         ticker=ticker,
         signal=signal,
@@ -193,6 +174,8 @@ def run_investment_committee(ticker: str, question: str, as_of: date | None = No
         reasoning=reasoning,
         risk_flags=risks,
         sources=sources,
+        generation=generation,
+        degraded=any(g.mode == "deterministic" and g.reason not in NOT_DEGRADED for g in generation.values()),
         data_as_of=DataAsOf(
             analysis_date=analysis_date,
             fundamentals_period_end=metrics["period_end"],
