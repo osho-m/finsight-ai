@@ -86,8 +86,14 @@ def _series(pit: dict[str, dict[tuple, Fact]], candidates: list[str]) -> dict[da
     concept still serves as the comparison year for one reported under a new one."""
     merged: dict[date, float] = {}
     for concept in candidates:
+        # A restatement can change a period's start but keep its end: the latest filing wins.
+        latest: dict[date, Fact] = {}
         for fact in (pit.get(concept) or {}).values():
-            merged.setdefault(fact.end, fact.value)
+            current = latest.get(fact.end)
+            if current is None or fact.filed > current.filed:
+                latest[fact.end] = fact
+        for end, fact in latest.items():
+            merged.setdefault(end, fact.value)
     return merged
 
 

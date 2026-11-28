@@ -135,3 +135,13 @@ def test_reported_zero_capex_is_used():
         f("PaymentsToAcquirePropertyPlantAndEquipment", "2024-01-01", "2024-12-31", 0, "2025-02-15")
     ]
     assert compute_metrics(facts, date(2025, 6, 30))["free_cash_flow_margin"] == 25.0
+
+
+def test_restatement_with_a_shifted_start_replaces_the_original():
+    for order in (1, -1):
+        restated = f(
+            "RevenueFromContractWithCustomerExcludingAssessedTax", "2023-12-31", "2024-12-31", 150, "2025-08-01"
+        )
+        facts = (BASE + [restated])[::order]
+        assert compute_metrics(facts, date(2025, 9, 1))["revenue_growth"] == 50.0
+        assert compute_metrics(facts, date(2025, 6, 30))["revenue_growth"] == 20.0
