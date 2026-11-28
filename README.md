@@ -50,8 +50,8 @@ The watchlist is AAPL, MSFT, NVDA, AMZN, JPM, JNJ, CVX, WMT, CAT and TSLA.
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements-dev.txt
-streamlit run app.py          # UI on http://localhost:8501
-uvicorn api:app --reload      # API on http://localhost:8000/docs
+streamlit run app.py          # the UI
+uvicorn api:app --reload      # the API, with interactive docs at /docs
 ```
 
 Or run Postgres, the API and the UI together:
@@ -80,8 +80,10 @@ pytest -q
 | `POST /analyze` | yes | Signal, confidence, agent scores, reasoning, cited sources |
 | `GET /backtest` | yes | The backtest report |
 
+With `FINSIGHT_API_URL` set to wherever the API runs:
+
 ```bash
-curl -X POST http://localhost:8000/analyze \
+curl -X POST "$FINSIGHT_API_URL/analyze" \
   -H "Content-Type: application/json" \
   -H "X-API-Key: $FINSIGHT_API_KEY" \
   -d "{\"ticker\":\"AAPL\",\"question\":\"What are the main supply chain risks?\",\"as_of\":\"2026-06-30\"}"
