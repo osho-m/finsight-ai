@@ -1,45 +1,40 @@
 # Design
 
-The Case File: every analysis is a dated case file. Evidence filed before the as-of stamp is admitted; anything later is sealed and shown struck through, never hidden. The world lends type, palette, density and one signature move (the red as-of stamp). Layout, navigation and controls stay standard Streamlit.
+The Markets Page: each analysis reads like a markets-page story. The call is the headline, the standfirst states the honest backtest result, the chart leads the main column, and a narrow side column carries the committee scores, the filing citations and the headlines left out because they came after the analysis date. The world lends type, palette, density and one signature move (the call written as a headline). Controls stay standard Streamlit widgets.
+
+Replaced the earlier Case File world on 2026-11-29 (re-roll, user chose this card).
 
 ## Palette
 
 | Token | Value | Job |
 | --- | --- | --- |
-| `paper` | `#f5f6f3` | Page ground (cool, never cream) |
-| `surface` | `#ffffff` | Tables and chart panels |
-| `manila` | `#e2c78d` | Side rail (the folder) and text selection |
-| `manila-edge` | `#b99a5b` | Rail border, input borders in the rail |
-| `manila-tab` | `#d4b574` | The CASE FILE tab |
-| `manila-ink` | `#5a4521` | Labels and notes on manila |
-| `field` | `#fbf7ec` | Input background in the rail |
-| `ink` | `#1d2433` | Text, primary button, header rule, active tab |
-| `muted` | `#56607a` | Secondary text, axis labels |
-| `rule` | `#d7dbd2` | Table and panel borders |
-| `rule-soft` | `#eceee8` | Row dividers, grid lines, secondary background |
-| `carbon` | `#2f4b8f` | Data series, score bars, theme primary |
-| `stamp` | `#c2362f` | The as-of stamp only |
-| `sealed` | `#8b90a0` | Sealed (post-date) evidence |
-| `buy` / `hold` / `sell` | `#1f6b45` / `#7a5300` / `#8f1d1d` | Signal word; each passes 4.5:1 on paper |
-| `sma-fast` / `sma-slow` | `#a06a1c` / `#9aa3b5` | SMA 20 / SMA 50, old-heuristic and diagonal in the backtest chart |
+| `paper` | `#fbefe3` | Page ground (salmon newsprint) |
+| `paper-deep` | `#f5e3d3` | Streamlit secondary background, table headers |
+| `field` | `#fffaf5` | Input backgrounds |
+| `ink` | `#2e2a27` | Text, section rules, masthead rule |
+| `muted` | `#66605a` | Secondary text, labels, axis text |
+| `rule` | `#d9c8b8` | Input borders, tab rule, footer rule |
+| `rule-soft` | `#eadbcd` | Row dividers, chart gridlines |
+| `teal` | `#0b6e78` | Theme primary: Run button, close line, links, active tab |
+| `buy` / `hold` / `sell` | `#0a5e2a` / `#7a5300` / `#8f1d1d` | The signal word in the headline; each passes 4.5:1 on paper |
+| `sma-fast` / `sma-slow` | `#b0642a` / `#a89c90` | SMA 20 / SMA 50; old heuristic and diagonal in the backtest chart |
 
-Rules: stamp red marks the as-of date and nothing else. Colour appears only where it carries a job: folder, data, signal, seal.
+Colour carries a job only: teal for action and data, the signal colour once in the headline.
 
 ## Type
 
-- UI: Archivo 400/500/600/800 (Google Fonts), fallback system-ui.
-- Figures, dates, tickers, file labels: IBM Plex Mono 400/500, tabular numerals.
-- Scale: company 2.1rem/800, signal word 3.25rem/800, odds 1.6rem, body 1rem, notes 0.9rem, labels 0.75rem uppercase 0.08em tracking.
+- One family: Libre Franklin 400/500/600/800 (Google Fonts), fallback system-ui. Tabular lining numerals for figures.
+- Headline 2.6rem/800, -0.02em, max 22ch (1.9rem on phones). Standfirst 1.1rem. Body 1rem. Notes and dateline 0.8-0.85rem. Section heads 0.8rem/800 uppercase, 0.04em tracking, 2px ink rule under.
 
 ## Components
 
-- **Rail**: brand, CASE FILE tab, uppercase manila-ink labels, field-coloured inputs, ink "Open case" button, admission note.
-- **Case header**: company name and `TICKER · sector` mono meta on the left; the stamp on the right (3px stamp-red border, mono caps, rotated -3deg); 2px ink rule below.
-- **Verdict**: signal word in its signal colour, calibrated odds, composite in mono, honest note including the backtest's rank IC.
-- **Exhibits table**: white, hairline rules, no vertical borders, fixed columns (agent 48% / score 32% / weight 20%), carbon score bars.
-- **Sealed table**: post-date headlines struck through in `sealed`, date and source in mono, SEALED tag; at most two rows plus a count.
-- **Charts**: white panel, 1px rule border, 6px radius, carbon close line, no mode bar.
+- **Masthead**: brand left, edition line right, 1px ink rule.
+- **Control bar**: company (ticker · name), research question, analysis date, Run analysis, in one row; stacks on phones.
+- **Headline**: "{Company} rated {SIGNAL} at {n}% calibrated confidence", signal word in its colour.
+- **Standfirst + dateline**: composite score, calibration basis, the no-edge rank IC; dateline names the as-of date.
+- **Side column**: Committee scores (label, basis, bold score, weight), Filing citations (numbered, linked), After the date · not used (up to three headlines plus a count).
+- **Chart**: transparent on paper, 2px ink top rule, teal close line.
 
 ## Layout
 
-Wide page, max 1280px content, 4.5rem top padding to clear Streamlit's header. First viewport: columns 5:7, verdict and exhibits left, chart then sealed list right. Summary, freshness line (mono) and tabs follow. On phones the rail collapses and the stamp drops under the company name.
+Max 1240px, 3.5rem top padding, sidebar hidden. Main 8 : side 4 columns under the headline; tabs follow. On phones everything stacks in reading order.

@@ -1,13 +1,12 @@
 {
-  "world": "case-file",
+  "world": "markets-page",
   "seed": "seed:6ba2489270deee94",
+  "replaced": "case-file",
   "colors": {
-    "paper": "#f5f6f3", "surface": "#ffffff", "manila": "#e2c78d", "manila-edge": "#b99a5b",
-    "manila-tab": "#d4b574", "manila-ink": "#5a4521", "field": "#fbf7ec", "ink": "#1d2433",
-    "muted": "#56607a", "rule": "#d7dbd2", "rule-soft": "#eceee8", "carbon": "#2f4b8f",
-    "stamp": "#c2362f", "sealed": "#8b90a0", "buy": "#1f6b45", "hold": "#7a5300", "sell": "#8f1d1d",
-    "sma-fast": "#a06a1c", "sma-slow": "#9aa3b5"
+    "paper": "#fbefe3", "paper-deep": "#f5e3d3", "field": "#fffaf5", "ink": "#2e2a27", "muted": "#66605a",
+    "rule": "#d9c8b8", "rule-soft": "#eadbcd", "teal": "#0b6e78",
+    "buy": "#0a5e2a", "hold": "#7a5300", "sell": "#8f1d1d", "sma-fast": "#b0642a", "sma-slow": "#a89c90"
   },
-  "fonts": { "ui": "Archivo", "mono": "IBM Plex Mono" },
-  "radius": { "panel": "6px", "stamp": "3px" }
+  "fonts": { "ui": "Libre Franklin" },
+  "radius": { "control": "2px" }
 }
