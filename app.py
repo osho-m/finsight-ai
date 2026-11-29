@@ -43,6 +43,10 @@ st.markdown(
   .fs-odds {{ font-size: 1.05rem; color: {INK}; line-height: 1.35; }}
   .fs-odds strong {{ font-size: 1.35rem; }}
   .fs-note {{ color: {MUTED}; font-size: 0.875rem; line-height: 1.5; margin: 0 0 1rem; max-width: 60ch; }}
+  [data-testid="stDecoration"] {{ display: none; }}
+  h1, h2, h3 {{ text-wrap: balance; }}
+  [data-testid="stMainBlockContainer"] {{ padding-top: 2.5rem; }}
+  h1 {{ font-size: 2.25rem !important; letter-spacing: -0.02em; padding-bottom: 0 !important; }}
 </style>
 """,
     unsafe_allow_html=True,
@@ -128,9 +132,10 @@ with st.sidebar:
         "Analysis date",
         value=latest_price_date() or date.today(),
         max_value=date.today(),
+        format="YYYY-MM-DD",
         help="Point-in-time: only filings, prices and news available on this date are used.",
     )
-    run_button = st.button("Run Agent Committee", type="primary", use_container_width=True)
+    run_button = st.button("Run analysis", type="primary", use_container_width=True)
 
 company = get_company(ticker)
 
