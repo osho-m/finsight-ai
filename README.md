@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/osho-m/finsight-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/osho-m/finsight-ai/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11-3776AB)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Live demo](https://img.shields.io/badge/live%20demo-Hugging%20Face-orange)](https://huggingface.co/spaces/oshom/finsight-ai)
 
 FinSight AI rates a US large-cap stock BUY, HOLD or SELL. Four agents read the company's SEC filings, daily prices, recent headlines and 10-K text. The answer comes with the reasoning, cited filing passages, and a confidence figure calibrated on 14 years of backtested calls.
@@ -140,3 +141,7 @@ The tests use a small hand-built database and never touch the network. CI runs t
 - The rate limiter counts per process, so each API replica has its own limit.
 
 This project is for education and portfolio demonstration only. It is not financial advice.
+
+## License
+
+Code is [MIT](LICENSE). SEC data in `data/snapshot/` is public domain; see [DATASET_CARD.md](DATASET_CARD.md).
