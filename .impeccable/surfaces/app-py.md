@@ -7,31 +7,24 @@ related_targets: []
 
 ## Scope
 
-The Streamlit analysis screen (`app.py`). Mode: Operate. Audience: recruiters and interviewers opening the Space from a resume; one-minute read. Task: pick a company, question and as-of date; read the call, its evidence and the honest backtest.
+The Streamlit analysis screen (`app.py`). Mode: Operate. Audience: recruiters and interviewers opening the Space from a resume; one-minute read.
 
 ## Direction contract
 
-THESIS: Every analysis is a dated case file: only evidence filed before the as-of stamp is admitted, later evidence is visibly sealed. Refuses the generic KPI-card fintech dashboard.
+THESIS: The analysis reads as a markets-page story: the call is the headline and the honest backtest is the standfirst. Refuses the KPI-card dashboard and the dated-case-file costume it replaced.
 
-OWN-WORLD: Manila-tinted side rail (#e2c78d family) holding inputs like a file tab; cool paper-white desk (#f5f6f3) for the work; ink navy (#1d2433) text; carbon blue (#2f4b8f) for data series and links; stamp red (#c2362f) reserved only for the as-of date stamp. Archivo for UI, IBM Plex Mono for figures, dates and file labels. Hairline-ruled tables, no cards, no shadows.
+OWN-WORLD: Salmon newsprint ground (#fbefe3), ink #2e2a27, one teal (#0b6e78) for action and data, signal colour used once in the headline. Libre Franklin only, tabular figures, uppercase section heads over 2px ink rules, hairline row dividers, no cards or shadows.
 
-STORY: Visitor sees the company and a red AS OF stamp, reads BUY/HOLD/SELL with calibrated odds and the plain note that the backtest found no edge, scans admitted exhibits (four agents), sees sealed later headlines, then the tabs for reasoning, cited 10-K answer and backtest.
+STORY: Visitor reads the headline call, the standfirst saying the signal has no edge, the chart, then scores, cited 10-K passages and the headlines excluded by the as-of date; tabs hold reasoning, grounded answer and backtest.
 
-FIRST VIEWPORT: Left manila rail: brand, file tab, company select, question, analysis date, "Open case" button, admission note. Desk: header row with company name and ticker meta left, rotated red AS OF stamp right, 2px ink rule below. Below: left column verdict (signal word in signal colour, odds, note) and exhibits table; right column price chart owning the half.
+FIRST VIEWPORT: Masthead; control bar (company, question, date, Run analysis); headline across two lines; standfirst and dateline; chart in the 8-column main area with the side column of committee scores starting level with it.
 
-FORM: Case File, position 6 of 7 on my ordered list; seed:6ba2489270deee94.
+FORM: Markets Page, position 1 of 7 on my re-roll list (IMPECCABLE'S PICK, chosen by the user); seed:6ba2489270deee94.
 
-Signature move: the red as-of rubber stamp, plus sealed rows for post-date evidence.
+Signature move: the call written as a headline sentence with the signal word in its colour.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 
-## Raises from declined challengers
-
-- Ticket Wallet: post-date headlines show struck through and stamped SEALED, never silently dropped.
-- Catalog Sleeve: the price chart alone owns the right half of the first viewport.
-- Orienteering Map: stamp red is reserved for the as-of date.
-- Transit Diagram: agent scores in one strict column grammar, no decorative dividers.
-
 ## Constraints
 
-Streamlit widgets and layout primitives stay; styling via `.streamlit/config.toml` theme and injected CSS/HTML. Keep honest backtest framing, numbered 10-K citations, the point-in-time date control, and the not-financial-advice note.
+Streamlit widgets stay; styling via theme and injected CSS/HTML. Keep honest backtest framing, numbered 10-K citations, the point-in-time date control and the not-financial-advice note.
