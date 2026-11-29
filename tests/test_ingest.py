@@ -216,7 +216,7 @@ def test_yahoo_search_news_rows_keep_tagged_stories_only():
         {"title": "No time"},
     ]
     rows = market.yahoo_search_news_rows("AAPL", items)
-    assert [r["headline"] for r in rows] == ["Apple record", "Untagged"]
+    assert [r["headline"] for r in rows] == ["Apple record"]
     assert rows[0] == {
         "ticker": "AAPL",
         "published_at": datetime(2026, 11, 27, 11, 0, 9),

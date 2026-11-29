@@ -103,13 +103,13 @@ def yfinance_news_rows(ticker: str, items: list[dict]) -> list[dict]:
 def yahoo_search_news_rows(ticker: str, items: list[dict]) -> list[dict]:
     """Rows from Yahoo's search endpoint, which reaches further back than Ticker.news.
 
-    Search matches text, so stories tagged with other tickers only are dropped."""
+    Search matches text, so only stories tagged with the ticker are kept."""
     rows = []
     for item in items:
         title = (item.get("title") or "").strip()
         published = item.get("providerPublishTime")
         related = item.get("relatedTickers")
-        if not title or not published or (related and ticker.upper() not in related):
+        if not title or not published or ticker.upper() not in (related or []):
             continue
         rows.append(
             {
