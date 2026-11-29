@@ -10,6 +10,7 @@ from finsight.ingest.http import HttpClient
 log = logging.getLogger(__name__)
 
 FINNHUB_NEWS_URL = "https://finnhub.io/api/v1/company-news"
+YAHOO_NEWS_COUNT = 50
 
 
 def price_rows(ticker: str, frame: pd.DataFrame) -> list[dict]:
@@ -99,6 +100,30 @@ def yfinance_news_rows(ticker: str, items: list[dict]) -> list[dict]:
     return rows
 
 
+def yahoo_search_news_rows(ticker: str, items: list[dict]) -> list[dict]:
+    """Rows from Yahoo's search endpoint, which reaches further back than Ticker.news.
+
+    Search matches text, so stories tagged with other tickers only are dropped."""
+    rows = []
+    for item in items:
+        title = (item.get("title") or "").strip()
+        published = item.get("providerPublishTime")
+        related = item.get("relatedTickers")
+        if not title or not published or (related and ticker.upper() not in related):
+            continue
+        rows.append(
+            {
+                "ticker": ticker,
+                "published_at": datetime.fromtimestamp(published, tz=UTC).replace(tzinfo=None),
+                "headline": title,
+                "source": item.get("publisher", ""),
+                "url": item.get("link", ""),
+                "provider": "yfinance",
+            }
+        )
+    return rows
+
+
 def finnhub_news_rows(ticker: str, items: list[dict]) -> list[dict]:
     rows = []
     for item in items:
@@ -143,5 +168,11 @@ def fetch_news(ticker: str, finnhub_key: str | None, client: HttpClient | None =
 
     import yfinance as yf
 
-    # yfinance only returns about 10 recent stories, so history builds up across runs.
-    return yfinance_news_rows(ticker, yf.Ticker(ticker).news or [])
+    # Ticker.news returns only the ~10 newest stories, often all after the last close, which
+    # point-in-time reads then filter out. Search returns up to 50, reaching back a few days.
+    try:
+        rows = yahoo_search_news_rows(ticker, yf.Search(ticker, max_results=1, news_count=YAHOO_NEWS_COUNT).news or [])
+    except Exception:  # noqa: BLE001 - fall back to the shorter feed
+        log.warning("Yahoo news search failed for %s; using Ticker.news", ticker, exc_info=True)
+        rows = []
+    return rows or yfinance_news_rows(ticker, yf.Ticker(ticker).news or [])

@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import MagicMock
 
 import pandas as pd
@@ -198,3 +198,30 @@ def test_http_client_does_not_retry_client_errors(monkeypatch):
     with pytest.raises(requests.HTTPError):
         client.get("https://example.test")
     assert session.get.call_count == 1
+
+
+def test_yahoo_search_news_rows_keep_tagged_stories_only():
+    epoch = int(datetime(2026, 11, 27, 11, 0, 9, tzinfo=UTC).timestamp())
+    items = [
+        {
+            "title": "Apple record",
+            "publisher": "Reuters",
+            "link": "https://a",
+            "providerPublishTime": epoch,
+            "relatedTickers": ["AAPL"],
+        },
+        {"title": "Other company", "providerPublishTime": epoch, "relatedTickers": ["MSFT"]},
+        {"title": "Untagged", "providerPublishTime": epoch},
+        {"title": "", "providerPublishTime": epoch},
+        {"title": "No time"},
+    ]
+    rows = market.yahoo_search_news_rows("AAPL", items)
+    assert [r["headline"] for r in rows] == ["Apple record", "Untagged"]
+    assert rows[0] == {
+        "ticker": "AAPL",
+        "published_at": datetime(2026, 11, 27, 11, 0, 9),
+        "headline": "Apple record",
+        "source": "Reuters",
+        "url": "https://a",
+        "provider": "yfinance",
+    }

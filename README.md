@@ -135,7 +135,7 @@ The tests use a small hand-built database and never touch the network. CI runs t
 - The backtest covers 10 large caps that exist today, so it has survivorship bias. It also holds the news and filing scores at neutral, because there is no historical news.
 - Weights and thresholds are hand-set. The backtest measures them but does not tune them.
 - Only the latest 10-K is stored, so an analysis dated before it has no filing passages.
-- Yahoo returns about 10 recent stories per ticker, so news history builds up only across runs.
+- Without Finnhub, Yahoo search returns up to 50 stories per ticker, reaching back only a few days, so longer news history builds up across runs.
 - `yfinance` scrapes Yahoo and is not licensed for commercial use.
 - Retrieval matches keywords, so a question worded differently from the filing can miss the right passage.
 - The rate limiter counts per process, so each API replica has its own limit.
