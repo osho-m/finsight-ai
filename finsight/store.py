@@ -78,6 +78,21 @@ def get_news_items(ticker: str, as_of: date | None = None) -> list[dict]:
         return [dict(r) for r in conn.execute(query).mappings().all()]
 
 
+def get_news_after(ticker: str, as_of: date, limit: int = 3) -> tuple[int, list[dict]]:
+    """Stories published after the analysis date: how many, and the earliest few.
+
+    Point-in-time reads exclude them; the UI shows them as sealed so the cut-off is visible."""
+    after = and_(db.news.c.ticker == ticker.upper(), db.news.c.published_at > _end_of(as_of))
+    with engine().connect() as conn:
+        count = conn.execute(select(func.count()).select_from(db.news).where(after)).scalar_one()
+        rows = (
+            conn.execute(select(db.news).where(after).order_by(db.news.c.published_at.asc()).limit(limit))
+            .mappings()
+            .all()
+        )
+    return count, [dict(r) for r in rows]
+
+
 def get_news(ticker: str, as_of: date | None = None) -> list[str]:
     return [item["headline"] for item in get_news_items(ticker, as_of)]
 
