@@ -92,12 +92,13 @@ def long_date(day: date) -> str:
     return f"{day.day} {day.strftime('%B %Y')}"
 
 
-def headline_html(company, signal: str, confidence: int) -> str:
+def headline_html(company, signal: str, confidence: int, method: str) -> str:
     colour = SIGNAL_COLOUR.get(signal, INK)
+    kind = "calibrated" if method == "calibrated" else "estimated"
     return (
         f'<h1 class="mp-head">{escape(company.name)} rated '
         f'<em style="color:{colour}">{SIGNAL_WORD.get(signal, signal)}</em>'
-        f' at <span class="mp-num">{confidence}%</span> calibrated confidence</h1>'
+        f' at <span class="mp-num">{confidence}%</span> {kind} confidence</h1>'
     )
 
 
@@ -231,7 +232,7 @@ report = calibration.load()
 freshness = result.data_as_of
 later_count, later = get_news_after(ticker, as_of, limit=3)
 
-st.markdown(headline_html(company, result.signal, result.confidence), unsafe_allow_html=True)
+st.markdown(headline_html(company, result.signal, result.confidence, result.confidence_method), unsafe_allow_html=True)
 st.markdown(
     standfirst_html(result, report.get("mean_rank_ic") if report else None, as_of),
     unsafe_allow_html=True,
