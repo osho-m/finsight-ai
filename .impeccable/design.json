@@ -1,0 +1,13 @@
+{
+  "world": "case-file",
+  "seed": "seed:6ba2489270deee94",
+  "colors": {
+    "paper": "#f5f6f3", "surface": "#ffffff", "manila": "#e2c78d", "manila-edge": "#b99a5b",
+    "manila-tab": "#d4b574", "manila-ink": "#5a4521", "field": "#fbf7ec", "ink": "#1d2433",
+    "muted": "#56607a", "rule": "#d7dbd2", "rule-soft": "#eceee8", "carbon": "#2f4b8f",
+    "stamp": "#c2362f", "sealed": "#8b90a0", "buy": "#1f6b45", "hold": "#7a5300", "sell": "#8f1d1d",
+    "sma-fast": "#a06a1c", "sma-slow": "#9aa3b5"
+  },
+  "fonts": { "ui": "Archivo", "mono": "IBM Plex Mono" },
+  "radius": { "panel": "6px", "stamp": "3px" }
+}
