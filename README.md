@@ -1,5 +1,9 @@
 # FinSight AI
 
+[![CI](https://github.com/osho-m/finsight-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/osho-m/finsight-ai/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.11-3776AB)
+[![Live demo](https://img.shields.io/badge/live%20demo-Hugging%20Face-orange)](https://huggingface.co/spaces/oshom/finsight-ai)
+
 FinSight AI rates a US large-cap stock BUY, HOLD or SELL. Four agents read the company's SEC filings, daily prices, recent headlines and 10-K text. The answer comes with the reasoning, cited filing passages, and a confidence figure calibrated on 14 years of backtested calls.
 
 Every analysis can run as of a past date. It then sees only the filings, prices and news that were public on that day.
@@ -22,6 +26,18 @@ The confidence figure used to say 65 to 72% for calls that came true about half 
 
 ## How a rating is made
 
+```mermaid
+flowchart LR
+    Q[Ticker, question, as-of date] --> R[Research agent<br/>SEC XBRL]
+    Q --> N[News agent<br/>headline sentiment]
+    Q --> T[Quant agent<br/>price signals]
+    Q --> F[Filing agent<br/>BM25 over 10-K]
+    R & N & T & F --> C[Weighted composite]
+    C --> S[BUY / HOLD / SELL]
+    C --> K[Calibrated confidence]
+    F -. optional LLM .-> G[Self-healing LLM gateway]
+```
+
 | Agent | Reads | Weight |
 |---|---|---|
 | Research | Revenue growth, gross margin, EPS growth, free-cash-flow margin and debt to equity from SEC XBRL filings | 35% |
@@ -32,6 +48,10 @@ The confidence figure used to say 65 to 72% for calls that came true about half 
 The weighted composite maps to a signal: 72 and up is BUY, below 48 is SELL. Metrics a company does not report, such as a bank's gross margin, score neutral and are named in the reasoning.
 
 With an LLM configured, the filing agent writes an answer that cites the passages as [1], [2] and [3]. Without one, or when the LLM fails, it quotes them instead. Answers that cite nothing, or cite a passage they were not given, are rejected. The intended setup routes LLM calls through the [self-healing LLM gateway](https://github.com/osho-m/self-healing-llm-gateway).
+
+## Tech stack
+
+Python, FastAPI, Streamlit, Plotly, SQLAlchemy, PostgreSQL, SQLite, BM25 retrieval, isotonic calibration, Prometheus, Docker Compose, GitHub Actions, Hugging Face Spaces.
 
 ## Data
 
