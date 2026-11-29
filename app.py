@@ -11,7 +11,7 @@ from finsight.store import get_company, latest_price_date, list_companies
 
 st.set_page_config(
     page_title="FinSight AI",
-    page_icon=":chart_with_upwards_trend:",
+    page_icon=":material/monitoring:",
     layout="wide",
 )
 
