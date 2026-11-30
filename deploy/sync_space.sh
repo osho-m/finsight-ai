@@ -20,7 +20,13 @@ parent=$(git rev-parse "$remote/main")
 # The Hub rejects plain-git binary files and the Space does not need the screenshots, so
 # docs/images stays out of the Space tree and the README points at the copies on GitHub,
 # pinned to the synced commit so they always match.
-images_url="https://raw.githubusercontent.com/osho-m/finsight-ai/$(git rev-parse "$ref")/docs/images/"
+sha=$(git rev-parse "$ref^{commit}")
+git fetch --quiet origin
+if ! git branch -r --contains "$sha" | grep -q '^ *origin/'; then
+  echo "error: $ref ($sha) is not on GitHub yet; push it first so the README images resolve" >&2
+  exit 1
+fi
+images_url="https://raw.githubusercontent.com/osho-m/finsight-ai/${sha}/docs/images/"
 readme=$( { cat deploy/space-header.md; echo; git show "$ref:README.md" | sed "s#](docs/images/#](${images_url}#g"; }   | git hash-object -w --stdin )
 
 index=$(mktemp)
