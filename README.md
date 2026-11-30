@@ -11,6 +11,8 @@ Every analysis can run as of a past date. It then sees only the filings, prices 
 
 Live demo: [huggingface.co/spaces/oshom/finsight-ai](https://huggingface.co/spaces/oshom/finsight-ai). The first load after a restart takes a few minutes while it downloads price history.
 
+![The analysis screen: the call written as a headline, the honest backtest note, the price chart, committee scores and cited 10-K passages](docs/images/analysis.png)
+
 ## What the backtest found
 
 At each month-end from January 2012 to September 2026, the backtest scored the 10 watchlist companies with only that day's data. Each of the 1,770 calls was then judged on the stock's next 21 trading days against the watchlist average.
@@ -22,6 +24,8 @@ At each month-end from January 2012 to September 2026, the backtest scored the 1
 | SELL | 285 | 51.2% | +0.42% |
 
 The score has no edge on these stocks. Its rank correlation with next-month excess return is 0.009, and BUY calls trailed SELL calls by 1.3%.
+
+![The Backtest tab: hit rate and excess return per signal, and calibrated versus heuristic confidence on held-out dates](docs/images/backtest.png)
 
 The confidence figure used to say 65 to 72% for calls that came true about half the time. It is now fitted to those outcomes and says 50 to 59%. On held-out dates from April 2022 its Brier score is 0.259, against 0.280 for the old formula (lower is better).
 
