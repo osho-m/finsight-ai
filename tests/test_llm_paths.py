@@ -102,6 +102,81 @@ def test_repeated_failures_open_the_circuit_and_skip_calls(fake_openai):
     assert len(fake_openai.calls) == 3  # the fourth call never reached the client
 
 
+# --- gateway Space transport -------------------------------------------------
+
+
+class FakeSpace:
+    """Stands in for the gateway Space's Gradio /chat API (submit, then event stream)."""
+
+    def __init__(self, payload: dict | None = None, event: str = "complete"):
+        self.payload, self.event, self.calls = payload, event, []
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.calls.append(("post", url, json, headers))
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"event_id": "e1"})
+
+    def get(self, url, headers=None, timeout=None):
+        self.calls.append(("get", url, None, headers))
+        data = "null" if self.event == "error" else __import__("json").dumps([self.payload])
+        return SimpleNamespace(raise_for_status=lambda: None, text=f"event: {self.event}\ndata: {data}\n\n")
+
+
+@pytest.fixture
+def fake_space(monkeypatch):
+    def install(payload=None, event="complete"):
+        space = FakeSpace(payload, event)
+        monkeypatch.setattr(llm.requests, "post", space.post)
+        monkeypatch.setattr(llm.requests, "get", space.get)
+        monkeypatch.setenv("FINSIGHT_LLM_SPACE", "oshom/self-healing-llm-gateway")
+        monkeypatch.setenv("FINSIGHT_LLM_MODEL", "premium")
+        monkeypatch.setenv("HF_TOKEN", "hf_test")
+        return space
+
+    return install
+
+
+def test_space_url_from_repo_id():
+    assert llm.space_url("oshom/self-healing-llm-gateway") == "https://oshom-self-healing-llm-gateway.hf.space"
+    assert llm.space_url("Owner/My_Space") == "https://owner-my-space.hf.space"
+    assert llm.space_url("https://example.test/") == "https://example.test"
+
+
+def test_space_returns_real_model_answer(fake_space):
+    space = fake_space(
+        {
+            "content": "Answer [1].",
+            "served_model": "Qwen/Qwen2.5-1.5B-Instruct",
+            "provider": "qwen",
+            "fallback_used": True,
+            "attempts": ["phi: quota", "qwen: ok"],
+            "mock": False,
+        }
+    )
+    result = llm.chat([{"role": "user", "content": "hi"}], max_tokens=64)
+    assert result.text == "Answer [1]." and result.via_gateway
+    assert result.model == "Qwen/Qwen2.5-1.5B-Instruct" and result.fallback_used
+    method, url, body, headers = space.calls[0]
+    assert url == "https://oshom-self-healing-llm-gateway.hf.space/gradio_api/call/chat"
+    assert body["data"][1:] == ["premium", 64]
+    assert headers == {"Authorization": "Bearer hf_test"}
+
+
+def test_space_mock_answer_is_unavailable(fake_space):
+    fake_space({"content": "[mock] Acknowledged", "provider": "mock", "mock": True})
+    with pytest.raises(llm.LLMUnavailable, match="served its mock"):
+        llm.chat([{"role": "user", "content": "hi"}])
+    assert llm.breaker.state == "closed"
+
+
+def test_space_error_payload_and_error_event_degrade(fake_space):
+    fake_space({"error": "429 rate_limited: slow down"})
+    with pytest.raises(llm.LLMUnavailable, match="refused"):
+        llm.chat([{"role": "user", "content": "hi"}])
+    fake_space(event="error")
+    with pytest.raises(llm.LLMUnavailable, match="error event"):
+        llm.chat([{"role": "user", "content": "hi"}])
+
+
 # --- retrieval -------------------------------------------------------------
 
 

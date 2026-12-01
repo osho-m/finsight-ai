@@ -126,6 +126,7 @@ Keys are off by default. Set `FINSIGHT_API_KEYS` to a comma-separated list to re
 | `FINSIGHT_API_KEYS` | Comma-separated API keys. Unset means the API is open. |
 | `FINSIGHT_RATE_LIMIT_PER_MIN` | Requests per minute per key or IP. Default 60. |
 | `FINSIGHT_LLM_BASE_URL`, `FINSIGHT_LLM_API_KEY`, `FINSIGHT_LLM_MODEL` | Any OpenAI-compatible endpoint. `OPENAI_API_KEY` alone also works. |
+| `FINSIGHT_LLM_SPACE`, `HF_TOKEN` | Use the [self-healing gateway's Space](https://huggingface.co/spaces/oshom/self-healing-llm-gateway) as the LLM: real open-source models, no API key. The live demo runs this way. |
 | `FINSIGHT_FETCH_MARKET_DATA` | `0` skips the startup price and news download. |
 | `FINNHUB_API_KEY` | Use Finnhub for news. |
 | `SEC_USER_AGENT` | Name and email that SEC asks automated clients to send. |
