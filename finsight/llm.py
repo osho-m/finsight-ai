@@ -4,17 +4,25 @@ Works with any OpenAI-compatible endpoint: OpenAI itself, or the self-healing LL
 gateway (https://github.com/osho-m/self-healing-llm-gateway), which adds
 multi-provider failover, circuit breakers and budgets in front of the models.
 
+It can also call the gateway's Hugging Face Space directly (``FINSIGHT_LLM_SPACE``),
+through the Space's ``/chat`` API. That is how the public demo gets real model answers
+without a paid API key.
+
 Every call has a timeout. A small in-process circuit breaker stops calling an
 endpoint that keeps failing, so a dead LLM costs one timeout, not one per request.
 Callers always get a result or an LLMUnavailable with a reason, and fall back to
 deterministic output that is labelled as such in the API response.
 """
 
+import json
 import logging
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
+
+import requests
 
 log = logging.getLogger(__name__)
 
@@ -47,12 +55,14 @@ class LLMSettings:
     api_key: str | None
     model: str
     timeout_s: float
+    space: str | None = None
+    hf_token: str | None = None
 
     @property
     def enabled(self) -> bool:
         # A custom endpoint (the gateway, Ollama, vLLM) may not need a key;
         # the public OpenAI endpoint does.
-        return bool(self.base_url or self.api_key)
+        return bool(self.space or self.base_url or self.api_key)
 
 
 def settings() -> LLMSettings:
@@ -61,7 +71,16 @@ def settings() -> LLMSettings:
         api_key=os.getenv("FINSIGHT_LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or None,
         model=os.getenv("FINSIGHT_LLM_MODEL") or "gpt-4o-mini",
         timeout_s=float(os.getenv("FINSIGHT_LLM_TIMEOUT_S", "20")),
+        space=os.getenv("FINSIGHT_LLM_SPACE") or None,
+        hf_token=os.getenv("HF_TOKEN") or None,
     )
+
+
+def space_url(space: str) -> str:
+    """``owner/name`` -> the Space's own host, e.g. ``https://owner-name.hf.space``."""
+    if space.startswith(("http://", "https://")):
+        return space.rstrip("/")
+    return "https://" + re.sub(r"[^a-z0-9-]", "-", space.lower().replace("/", "-")) + ".hf.space"
 
 
 class CircuitBreaker:
@@ -107,6 +126,9 @@ def chat(messages: list[dict], *, max_tokens: int = 400, temperature: float = 0.
     if not breaker.allow():
         raise LLMUnavailable("LLM circuit open after repeated failures")
 
+    if cfg.space:
+        return _chat_space(cfg, messages, max_tokens)
+
     started = time.perf_counter()
     try:
         from openai import OpenAI
@@ -142,3 +164,71 @@ def chat(messages: list[dict], *, max_tokens: int = 400, temperature: float = 0.
         attempts=list(gateway.get("attempts") or []),
         latency_ms=round((time.perf_counter() - started) * 1000, 1),
     )
+
+
+GATEWAY_TIERS = {"economy", "balanced", "premium"}
+
+
+def _chat_space(cfg: LLMSettings, messages: list[dict], max_tokens: int) -> LLMResult:
+    """Call the gateway Space's Gradio ``/chat`` API: submit, then read the result event."""
+    base = space_url(cfg.space)
+    tier = cfg.model if cfg.model in GATEWAY_TIERS else "balanced"
+    headers = {"Authorization": f"Bearer {cfg.hf_token}"} if cfg.hf_token else {}
+    started = time.perf_counter()
+    try:
+        submit = requests.post(
+            f"{base}/gradio_api/call/chat",
+            json={"data": [messages, tier, max_tokens]},
+            headers=headers,
+            timeout=cfg.timeout_s,
+        )
+        submit.raise_for_status()
+        event_id = submit.json()["event_id"]
+        stream = requests.get(f"{base}/gradio_api/call/chat/{event_id}", headers=headers, timeout=cfg.timeout_s)
+        stream.raise_for_status()
+        result = _read_event(stream.text)
+    except LLMUnavailable:
+        breaker.record(False)
+        raise
+    except Exception as exc:  # noqa: BLE001 - any network or protocol error degrades to deterministic output
+        breaker.record(False)
+        log.warning("gateway Space call failed: %s", exc)
+        raise LLMUnavailable(f"LLM call failed: {type(exc).__name__}") from exc
+
+    if result.get("error"):
+        breaker.record(False)
+        raise LLMUnavailable(f"gateway refused the request: {result['error']}")
+    if result.get("mock"):
+        # Every model failed (usually the Space's free GPU quota), so the gateway answered
+        # with its mock. Count it as unavailable rather than show mock text as analysis.
+        breaker.record(True)
+        raise LLMUnavailable("gateway models unavailable; the gateway served its mock")
+    text = (result.get("content") or "").strip()
+    if not text:
+        breaker.record(False)
+        raise LLMUnavailable("LLM returned an empty answer")
+
+    breaker.record(True)
+    return LLMResult(
+        text=text,
+        model=result.get("served_model") or tier,
+        provider=result.get("provider") or "gateway",
+        via_gateway=True,
+        fallback_used=bool(result.get("fallback_used", False)),
+        attempts=list(result.get("attempts") or []),
+        latency_ms=round((time.perf_counter() - started) * 1000, 1),
+    )
+
+
+def _read_event(body: str) -> dict:
+    """Return the payload of the ``complete`` event from a Gradio server-sent event stream."""
+    event = None
+    for line in body.splitlines():
+        if line.startswith("event:"):
+            event = line.partition(":")[2].strip()
+        elif line.startswith("data:") and event in ("complete", "error"):
+            if event == "error":
+                raise LLMUnavailable("gateway Space returned an error event")
+            data = json.loads(line.partition(":")[2].strip())
+            return data[0] if isinstance(data, list) and data else {}
+    raise LLMUnavailable("gateway Space returned no result")
